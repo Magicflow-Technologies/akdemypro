@@ -1,0 +1,193 @@
+import { NextResponse } from 'next/server';
+import { getCoachContextForApi } from '@/lib/academy-server';
+import { getAcademySnapshot } from '@/lib/academy-snapshot';
+import { getDayLabel, getIsoDayOfWeek, getTodayLimaISO } from '@/lib/dates';
+import type { AiProposedAction } from '@/types/ai';
+
+interface IncomingMessage {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+export async function POST(request: Request) {
+  try {
+    const ctx = await getCoachContextForApi();
+    if (!ctx || !ctx.academy) {
+      return NextResponse.json({ error: 'No autenticado' }, { status: 401 });
+    }
+
+    const apiKey = (process.env.DEEPSEEK_API_KEY || '').trim();
+    if (!apiKey || apiKey.includes('pega_aqui')) {
+      return NextResponse.json(
+        {
+          error:
+            'Falta configurar DEEPSEEK_API_KEY en tu archivo .env.local (y reiniciar el servidor).',
+        },
+        { status: 400 }
+      );
+    }
+
+    const body = (await request.json()) as { messages?: IncomingMessage[] };
+    const messages = Array.isArray(body.messages) ? body.messages.slice(-10) : [];
+    if (messages.length === 0) {
+      return NextResponse.json({ error: 'Mensaje vacío' }, { status: 400 });
+    }
+
+    const academy = ctx.academy;
+    const snap = await getAcademySnapshot(academy.id);
+    const todayISO = getTodayLimaISO();
+    const todayDow = getIsoDayOfWeek(todayISO);
+
+    // Construir contexto compacto de la academia para que DeepSeek resuelva nombres, deudas y horarios reales
+    const guardianMap = new Map(snap.guardians.map((g) => [g.id, g]));
+    const guardianByPlayer = new Map<string, string>();
+    for (const l of snap.guardianLinks) {
+      const g = guardianMap.get(l.guardian_id);
+      if (g && !guardianByPlayer.has(l.player_id)) {
+        guardianByPlayer.set(l.player_id, `${g.full_name} (${g.whatsapp_phone})`);
+      }
+    }
+
+    const pendingChargesByPlayer = new Map<
+      string,
+      { id: string; period_label: string; amount: number; due_date: string; concept: string }[]
+    >();
+    for (const ch of snap.charges) {
+      if (ch.status === 'pending' || ch.status === 'partial') {
+        const list = pendingChargesByPlayer.get(ch.player_id) || [];
+        list.push({
+          id: ch.id,
+          period_label: ch.period_label,
+          amount: Number(ch.amount),
+          due_date: ch.due_date,
+          concept: ch.concept,
+        });
+        pendingChargesByPlayer.set(ch.player_id, list);
+      }
+    }
+
+    const compactPlayers = snap.players.map((p) => {
+      const enr = snap.enrollments.find((e) => e.player_id === p.id);
+      const pending = pendingChargesByPlayer.get(p.id) || [];
+      return {
+        id: p.id,
+        name: p.full_name,
+        category: p.category,
+        position: p.position,
+        weeklyFee: enr ? Number(enr.amount) : Number(academy.default_weekly_fee),
+        payDay: enr ? getDayLabel(enr.payment_day_of_week) : 'Lunes',
+        guardian: guardianByPlayer.get(p.id) || null,
+        pendingCharges: pending,
+      };
+    });
+
+    const compactSchedules = snap.schedules.map((s) => ({
+      id: s.id,
+      title: s.title,
+      modality: s.modality,
+      dayOfWeek: s.day_of_week,
+      dayLabel: getDayLabel(s.day_of_week),
+      startTime: s.start_time.slice(0, 5),
+      endTime: s.end_time.slice(0, 5),
+      location: s.location,
+      playerIds: s.playerIds,
+    }));
+
+    const systemPrompt = `Eres el asistente inteligente de AKdemypro para el entrenador "${academy.coach_name}" de la academia "${academy.name}" (Perú, moneda Soles S/).
+Fecha actual en Perú: ${todayISO} (${getDayLabel(todayDow)}, día ${todayDow} donde 1=Lunes..7=Domingo).
+Tarifa semanal base de la academia: S/ ${academy.default_weekly_fee}. Tarifa uniforme: S/ ${academy.default_uniform_fee}.
+
+DATOS ACTUALES DE LA ACADEMIA (JSON):
+ALUMNOS: ${JSON.stringify(compactPlayers)}
+HORARIOS: ${JSON.stringify(compactSchedules)}
+
+REGLAS CRÍTICAS:
+1. Responde SIEMPRE en español natural, directo, cordial y breve (máximo 3 líneas en "reply").
+2. Debes responder EXCLUSIVAMENTE con un objeto JSON válido con esta estructura exacta:
+{
+  "reply": "texto breve para el entrenador",
+  "action": null | {
+    "type": "register_payment" | "create_player" | "record_evaluation" | "record_attendance" | "create_schedule",
+    "summary": "Título corto de la acción (ej. Registrar Pago Semanal)",
+    "details": ["Lista corta de líneas legibles para que el entrenador confirme"],
+    "payload": { ... }
+  }
+}
+3. Si el entrenador solo hace una CONSULTA (ej. "¿quiénes deben?", "¿qué clases tengo hoy?", "¿cómo se llama el papá de Mateo?"), responde usando los datos reales y deja "action": null.
+4. Si el entrenador dicta una ACCIÓN (pago, alumno nuevo, evaluación/stats, asistencia o horario):
+   - Haz coincidencia fonética inteligente con los nombres de ALUMNOS (ej. "Maycol" -> "Michael", "Mateo" -> "Mateo Rojas").
+   - Si hay AMBIGÜEDAD entre 2 alumnos (ej. dos hermanos sin especificar cuál) o falta un dato OBLIGATORIO, NO inventes: pon "action": null y pregunta exactamente lo que falta en "reply".
+   - Cuando tengas los datos suficientes, genera "action" para que el entrenador toque "Confirmar".
+
+ESQUEMAS DE "payload" POR TIPO DE ACCIÓN:
+A) "register_payment":
+   { "playerId": "uuid_real", "chargeId": "uuid_del_cobro_pendiente_o_null", "amount": 50, "method": "yape"|"plin"|"cash"|"transfer", "notes": "opcional" }
+   - Si dice "pagó completo" o "su pensión", usa el monto del pendingCharge más antiguo (o weeklyFee si no hay pendingCharge). Si no especifica método, asume "yape" pero indícalo claro en "details".
+
+B) "create_player":
+   { "fullName": "Nombre Apellido", "age": 12, "birthDate": "YYYY-MM-DD opcional", "category": "nino"|"adolescente"|"adulto", "position": "Por definir", "dominantFoot": "por_definir"|"derecho"|"izquierdo"|"ambidiestro", "modality": "group"|"private"|"both", "weeklyAmount": 50, "paymentDayOfWeek": 1..7, "guardianName": "Nombre tutor (opcional si es adulto)", "guardianPhone": "999888777", "uniformSize": null, "requestUniform": false }
+   - Datos mínimos para crear alumno: fullName y guardianPhone (o al menos fullName; si falta el WhatsApp del padre/tutor, pregunta primero en "reply" o aclara que se guardará sin WhatsApp si el profe dice que luego lo agrega). Position y dominantFoot son opcionales ("Por definir" / "por_definir").
+
+C) "record_evaluation":
+   { "playerId": "uuid_real", "technique": 1..10, "physical": 1..10, "tactics": 1..10, "attitude": 1..10, "coachNote": "comentario corto", "videoUrl": "" }
+   - Si el profe solo menciona 1 o 2 pilares (ej. "técnica 8 y físico 7"), pon 7 por defecto en los no mencionados o pregunta si prefiere completar los 4; aclara los 4 valores en "details".
+
+D) "record_attendance":
+   { "scheduleId": "uuid_horario_o_null", "title": "Nombre de sesión", "sessionDate": "${todayISO}", "modality": "group"|"private", "routineTag": "opcional", "entries": [{ "playerId": "uuid_real", "status": "present"|"absent"|"excused", "note": "" }] }
+   - Si dice "en Grupo Niños vinieron todos menos Lucas", incluye a TODOS los playerIds de ese horario marcando "present" a todos y "absent" a Lucas.
+
+E) "create_schedule":
+   { "title": "Nombre grupo/clase", "modality": "group"|"private", "dayOfWeek": 1..7, "startTime": "16:00", "endTime": "17:30", "location": "opcional", "playerIds": ["uuid_opcional"] }
+   - Usa formato 24h ("16:00", "18:30"). Si no dice hora fin, suma 1 hora (1 a 1) o 1h 30m (grupal).`;
+
+    const baseUrl = (process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com').replace(/\/$/, '');
+    const model = process.env.DEEPSEEK_MODEL || 'deepseek-chat';
+
+    const dsRes = await fetch(`${baseUrl}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model,
+        temperature: 0.2,
+        response_format: { type: 'json_object' },
+        messages: [
+          { role: 'system', content: systemPrompt },
+          ...messages.map((m) => ({ role: m.role, content: m.content })),
+        ],
+      }),
+    });
+
+    if (!dsRes.ok) {
+      const errText = await dsRes.text();
+      return NextResponse.json(
+        { error: `Error de DeepSeek (${dsRes.status}): ${errText.slice(0, 200)}` },
+        { status: 502 }
+      );
+    }
+
+    const dsData = (await dsRes.json()) as {
+      choices?: { message?: { content?: string } }[];
+    };
+    const rawContent = dsData.choices?.[0]?.message?.content || '{}';
+
+    let parsed: { reply?: string; action?: AiProposedAction | null };
+    try {
+      parsed = JSON.parse(rawContent);
+    } catch {
+      parsed = { reply: rawContent, action: null };
+    }
+
+    return NextResponse.json({
+      reply: parsed.reply || 'Listo, revisa la acción propuesta.',
+      action: parsed.action || null,
+    });
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : 'Error consultando asistente IA' },
+      { status: 500 }
+    );
+  }
+}

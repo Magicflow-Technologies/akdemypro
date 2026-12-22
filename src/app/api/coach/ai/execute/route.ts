@@ -1,0 +1,428 @@
+import { NextResponse } from 'next/server';
+import { getCoachContextForApi, invalidateWeeklyChargesCache } from '@/lib/academy-server';
+import { invalidateAcademySnapshot } from '@/lib/academy-snapshot';
+import { getCurrentWeekWindow, getIsoDayOfWeek, getTodayLimaISO } from '@/lib/dates';
+import type {
+  AiActionType,
+  AiCreatePlayerPayload,
+  AiCreateSchedulePayload,
+  AiRecordAttendancePayload,
+  AiRecordEvaluationPayload,
+  AiRegisterPaymentPayload,
+} from '@/types/ai';
+
+function clampScore(v: unknown, fallback = 7): number {
+  const n = Math.round(Number(v));
+  if (Number.isNaN(n)) return fallback;
+  return Math.min(10, Math.max(1, n));
+}
+
+function estimateBirthDateFromAge(age: number): string {
+  const year = new Date().getFullYear() - age;
+  return `${year}-01-15`;
+}
+
+export async function POST(request: Request) {
+  try {
+    const ctx = await getCoachContextForApi();
+    if (!ctx || !ctx.academy) {
+      return NextResponse.json({ error: 'No autenticado' }, { status: 401 });
+    }
+
+    const academy = ctx.academy;
+    const supabase = ctx.supabase;
+    const todayISO = getTodayLimaISO();
+
+    const body = (await request.json()) as { type?: AiActionType; payload?: unknown };
+    const type = body.type;
+
+    if (!type || !body.payload) {
+      return NextResponse.json({ error: 'Acción inválida' }, { status: 400 });
+    }
+
+    // 1. REGISTRAR PAGO
+    if (type === 'register_payment') {
+      const p = body.payload as AiRegisterPaymentPayload;
+      if (!p.playerId) return NextResponse.json({ error: 'Falta playerId' }, { status: 400 });
+
+      // Verificar que el jugador pertenezca a esta academia
+      const { data: player } = await supabase
+        .from('players')
+        .select('id, full_name')
+        .eq('id', p.playerId)
+        .eq('academy_id', academy.id)
+        .maybeSingle();
+
+      if (!player) {
+        return NextResponse.json({ error: 'Jugador no encontrado en tu academia' }, { status: 404 });
+      }
+
+      let chargeId = p.chargeId || null;
+      let chargeAmount = Number(p.amount) || Number(academy.default_weekly_fee) || 50;
+      let chargeConcept: string = 'weekly_pack';
+
+      if (chargeId) {
+        const { data: ch } = await supabase
+          .from('payment_charges')
+          .select('id, amount, concept')
+          .eq('id', chargeId)
+          .eq('academy_id', academy.id)
+          .maybeSingle();
+        if (ch) {
+          chargeAmount = Number(ch.amount);
+          chargeConcept = ch.concept;
+        } else {
+          chargeId = null;
+        }
+      } else {
+        // Buscar cobro pendiente más antiguo del alumno
+        const { data: oldest } = await supabase
+          .from('payment_charges')
+          .select('id, amount, concept')
+          .eq('player_id', player.id)
+          .eq('academy_id', academy.id)
+          .in('status', ['pending', 'partial'])
+          .order('due_date', { ascending: true })
+          .limit(1)
+          .maybeSingle();
+        if (oldest) {
+          chargeId = oldest.id;
+          chargeAmount = Number(oldest.amount);
+          chargeConcept = oldest.concept;
+        }
+      }
+
+      const paidAmount = Number(p.amount) > 0 ? Number(p.amount) : chargeAmount;
+      const method = ['yape', 'plin', 'cash', 'transfer'].includes(p.method) ? p.method : 'yape';
+
+      const { data: gLink } = await supabase
+        .from('guardian_players')
+        .select('guardian_id')
+        .eq('player_id', player.id)
+        .limit(1)
+        .maybeSingle();
+
+      const { error: payErr } = await supabase.from('payments').insert({
+        academy_id: academy.id,
+        charge_id: chargeId,
+        player_id: player.id,
+        guardian_id: gLink?.guardian_id || null,
+        amount: paidAmount,
+        method,
+        notes: p.notes?.trim() || 'Registrado con Asistente IA',
+      });
+      if (payErr) return NextResponse.json({ error: payErr.message }, { status: 500 });
+
+      if (chargeId) {
+        const nextStatus = paidAmount >= chargeAmount ? 'paid' : 'partial';
+        await supabase
+          .from('payment_charges')
+          .update({ status: nextStatus })
+          .eq('id', chargeId)
+          .eq('academy_id', academy.id);
+      }
+
+      if (chargeConcept === 'uniform') {
+        await supabase
+          .from('players')
+          .update({ uniform_status: 'paid' })
+          .eq('id', player.id)
+          .eq('academy_id', academy.id);
+      }
+
+      invalidateAcademySnapshot(academy.id);
+      return NextResponse.json({
+        ok: true,
+        message: `Pago de S/ ${paidAmount} (${method.toUpperCase()}) registrado para ${player.full_name}.`,
+      });
+    }
+
+    // 2. CREAR ALUMNO
+    if (type === 'create_player') {
+      const p = body.payload as AiCreatePlayerPayload;
+      const fullName = String(p.fullName || '').trim();
+      if (!fullName) return NextResponse.json({ error: 'Falta el nombre del alumno' }, { status: 400 });
+
+      const birthDate =
+        p.birthDate?.trim() || (p.age && Number(p.age) > 3 ? estimateBirthDateFromAge(Number(p.age)) : null);
+      const ageNum = p.age ? Number(p.age) : null;
+      const category =
+        p.category ||
+        (ageNum !== null ? (ageNum < 12 ? 'nino' : ageNum < 18 ? 'adolescente' : 'adulto') : 'adolescente');
+      const position = String(p.position || 'Por definir').trim() || 'Por definir';
+      const dominantFoot = p.dominantFoot || 'por_definir';
+      const modality = p.modality || 'group';
+      const weeklyAmount = Number(p.weeklyAmount) || Number(academy.default_weekly_fee) || 50;
+      const paymentDay =
+        p.paymentDayOfWeek && p.paymentDayOfWeek >= 1 && p.paymentDayOfWeek <= 7
+          ? p.paymentDayOfWeek
+          : getIsoDayOfWeek(todayISO);
+
+      // Tutor / Familia
+      const phone = String(p.guardianPhone || '').trim();
+      const digits = phone.replace(/\D/g, '');
+      const guardianName = String(p.guardianName || '').trim() || `Familia ${fullName}`;
+      let guardianId: string | null = null;
+
+      if (digits.length >= 7) {
+        const last9 = digits.slice(-9);
+        const { data: existingGs } = await supabase
+          .from('guardians')
+          .select('id, whatsapp_phone')
+          .eq('academy_id', academy.id);
+        const found = (existingGs || []).find(
+          (g) => g.whatsapp_phone.replace(/\D/g, '').slice(-9) === last9
+        );
+        if (found) guardianId = found.id;
+      }
+
+      if (!guardianId) {
+        const autoPin =
+          digits.length >= 4
+            ? digits.slice(-4)
+            : String(Math.floor(1000 + Math.random() * 9000));
+        const { data: newG, error: gErr } = await supabase
+          .from('guardians')
+          .insert({
+            academy_id: academy.id,
+            full_name: guardianName,
+            whatsapp_phone: phone || 'Por registrar',
+            portal_pin: autoPin,
+          })
+          .select('id')
+          .single();
+        if (gErr || !newG) {
+          return NextResponse.json({ error: gErr?.message || 'Error creando tutor' }, { status: 500 });
+        }
+        guardianId = newG.id;
+      }
+
+      let { data: newPlayer, error: pErr } = await supabase
+        .from('players')
+        .insert({
+          academy_id: academy.id,
+          full_name: fullName,
+          birth_date: birthDate,
+          category,
+          position,
+          dominant_foot: dominantFoot,
+          uniform_size: p.uniformSize?.trim() || null,
+          uniform_status: p.requestUniform ? 'pending' : 'none',
+        })
+        .select('id, full_name')
+        .single();
+
+      if (pErr && dominantFoot === 'por_definir' && pErr.code === '23514') {
+        const retry = await supabase
+          .from('players')
+          .insert({
+            academy_id: academy.id,
+            full_name: fullName,
+            birth_date: birthDate,
+            category,
+            position,
+            dominant_foot: 'derecho',
+            uniform_size: p.uniformSize?.trim() || null,
+            uniform_status: p.requestUniform ? 'pending' : 'none',
+          })
+          .select('id, full_name')
+          .single();
+        newPlayer = retry.data;
+        pErr = retry.error;
+      }
+
+      if (pErr || !newPlayer) {
+        return NextResponse.json({ error: pErr?.message || 'Error creando alumno' }, { status: 500 });
+      }
+
+      await supabase.from('guardian_players').insert({
+        guardian_id: guardianId,
+        player_id: newPlayer.id,
+        relationship: 'Padre/Madre',
+      });
+
+      const { data: newEnr } = await supabase
+        .from('enrollments')
+        .insert({
+          academy_id: academy.id,
+          player_id: newPlayer.id,
+          modality,
+          billing_cycle: 'weekly',
+          amount: weeklyAmount,
+          payment_day_of_week: paymentDay,
+          start_date: todayISO,
+          status: 'active',
+        })
+        .select('id')
+        .single();
+
+      if (newEnr) {
+        const win = getCurrentWeekWindow(paymentDay, todayISO);
+        await supabase.from('payment_charges').upsert(
+          {
+            academy_id: academy.id,
+            player_id: newPlayer.id,
+            enrollment_id: newEnr.id,
+            concept: 'weekly_pack',
+            period_label: win.periodLabel,
+            period_start: win.periodStart,
+            period_end: win.periodEnd,
+            due_date: win.dueDate,
+            amount: weeklyAmount,
+            status: 'pending',
+          },
+          { onConflict: 'enrollment_id,period_start', ignoreDuplicates: true }
+        );
+      }
+
+      invalidateWeeklyChargesCache(academy.id);
+      invalidateAcademySnapshot(academy.id);
+      return NextResponse.json({
+        ok: true,
+        message: `Alumno ${newPlayer.full_name} registrado con pack semanal de S/ ${weeklyAmount}.`,
+      });
+    }
+
+    // 3. REGISTRAR EVALUACIÓN / STATS
+    if (type === 'record_evaluation') {
+      const p = body.payload as AiRecordEvaluationPayload;
+      const { data: player } = await supabase
+        .from('players')
+        .select('id, full_name')
+        .eq('id', p.playerId)
+        .eq('academy_id', academy.id)
+        .maybeSingle();
+
+      if (!player) {
+        return NextResponse.json({ error: 'Jugador no encontrado' }, { status: 404 });
+      }
+
+      const { error: evErr } = await supabase.from('evaluations').insert({
+        academy_id: academy.id,
+        player_id: player.id,
+        evaluated_at: todayISO,
+        technique: clampScore(p.technique),
+        physical: clampScore(p.physical),
+        tactics: clampScore(p.tactics),
+        attitude: clampScore(p.attitude),
+        coach_note: p.coachNote?.trim() || null,
+        video_url: p.videoUrl?.trim() || null,
+        video_title: p.videoTitle?.trim() || null,
+      });
+
+      if (evErr) return NextResponse.json({ error: evErr.message }, { status: 500 });
+      invalidateAcademySnapshot(academy.id);
+      return NextResponse.json({
+        ok: true,
+        message: `Stats quincenales actualizados para ${player.full_name}.`,
+      });
+    }
+
+    // 4. TOMAR ASISTENCIA
+    if (type === 'record_attendance') {
+      const p = body.payload as AiRecordAttendancePayload;
+      const sessionDate = p.sessionDate || todayISO;
+      const entries = Array.isArray(p.entries) ? p.entries : [];
+      if (entries.length === 0) {
+        return NextResponse.json({ error: 'Sin alumnos en la lista de asistencia' }, { status: 400 });
+      }
+
+      let sessionId: string | null = null;
+      if (p.scheduleId) {
+        const { data: existing } = await supabase
+          .from('sessions')
+          .select('id')
+          .eq('academy_id', academy.id)
+          .eq('schedule_id', p.scheduleId)
+          .eq('session_date', sessionDate)
+          .maybeSingle();
+        if (existing) sessionId = existing.id;
+      }
+
+      if (!sessionId) {
+        const { data: created, error: sErr } = await supabase
+          .from('sessions')
+          .insert({
+            academy_id: academy.id,
+            schedule_id: p.scheduleId || null,
+            session_date: sessionDate,
+            title: String(p.title || 'Entrenamiento').trim(),
+            modality: p.modality || 'group',
+            routine_tag: p.routineTag?.trim() || null,
+          })
+          .select('id')
+          .single();
+        if (sErr || !created) {
+          return NextResponse.json({ error: sErr?.message || 'Error creando sesión' }, { status: 500 });
+        }
+        sessionId = created.id;
+      }
+
+      const rows = entries.map((e) => ({
+        academy_id: academy.id,
+        session_id: sessionId!,
+        player_id: e.playerId,
+        status: ['present', 'absent', 'excused'].includes(e.status) ? e.status : 'present',
+        note: e.note?.trim() || null,
+      }));
+
+      const { error: attErr } = await supabase
+        .from('attendance')
+        .upsert(rows, { onConflict: 'session_id,player_id' });
+      if (attErr) return NextResponse.json({ error: attErr.message }, { status: 500 });
+
+      invalidateAcademySnapshot(academy.id);
+      const presentCount = rows.filter((r) => r.status === 'present').length;
+      return NextResponse.json({
+        ok: true,
+        message: `Asistencia guardada: ${presentCount}/${rows.length} presentes.`,
+      });
+    }
+
+    // 5. CREAR HORARIO
+    if (type === 'create_schedule') {
+      const p = body.payload as AiCreateSchedulePayload;
+      const title = String(p.title || '').trim();
+      if (!title || !p.startTime || !p.endTime) {
+        return NextResponse.json({ error: 'Faltan datos del horario' }, { status: 400 });
+      }
+
+      const { data: created, error: scErr } = await supabase
+        .from('training_schedules')
+        .insert({
+          academy_id: academy.id,
+          title,
+          modality: p.modality === 'private' ? 'private' : 'group',
+          day_of_week: Math.min(7, Math.max(1, Number(p.dayOfWeek) || 1)),
+          start_time: p.startTime,
+          end_time: p.endTime,
+          location: p.location?.trim() || null,
+        })
+        .select('id')
+        .single();
+
+      if (scErr || !created) {
+        return NextResponse.json({ error: scErr?.message || 'Error creando horario' }, { status: 500 });
+      }
+
+      if (Array.isArray(p.playerIds) && p.playerIds.length > 0) {
+        await supabase.from('schedule_players').insert(
+          p.playerIds.map((pid) => ({ schedule_id: created.id, player_id: pid }))
+        );
+      }
+
+      invalidateAcademySnapshot(academy.id);
+      return NextResponse.json({
+        ok: true,
+        message: `Horario "${title}" agregado al calendario.`,
+      });
+    }
+
+    return NextResponse.json({ error: 'Tipo de acción no soportado' }, { status: 400 });
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : 'Error ejecutando acción IA' },
+      { status: 500 }
+    );
+  }
+}

@@ -1,0 +1,33 @@
+import { requireCoachAcademy } from '@/lib/academy-server';
+import { getAcademySnapshot } from '@/lib/academy-snapshot';
+import { getTodayLimaISO } from '@/lib/dates';
+import { AsistenciaClient } from '@/components/coach/AsistenciaClient';
+
+export const dynamic = 'force-dynamic';
+
+export default async function AsistenciaPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ scheduleId?: string; sessionId?: string }>;
+}) {
+  const params = await searchParams;
+  const { academy } = await requireCoachAcademy();
+  const snap = await getAcademySnapshot(academy.id);
+  const todayISO = getTodayLimaISO();
+
+  return (
+    <AsistenciaClient
+      academyId={academy.id}
+      todayISO={todayISO}
+      initialScheduleId={params.scheduleId || null}
+      initialSessionId={params.sessionId || null}
+      players={snap.players.map((p) => ({
+        id: p.id,
+        full_name: p.full_name,
+        category: p.category,
+      }))}
+      schedules={snap.schedules}
+      recentSessions={snap.recentSessions}
+    />
+  );
+}

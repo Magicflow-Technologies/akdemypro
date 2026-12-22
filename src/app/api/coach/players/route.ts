@@ -1,0 +1,170 @@
+import { NextResponse } from 'next/server';
+import { getCoachContextForApi, invalidateWeeklyChargesCache } from '@/lib/academy-server';
+import { invalidateAcademySnapshot } from '@/lib/academy-snapshot';
+import { getCurrentWeekWindow, getTodayLimaISO } from '@/lib/dates';
+
+export async function POST(request: Request) {
+  try {
+    const ctx = await getCoachContextForApi();
+    if (!ctx || !ctx.academy) return NextResponse.json({ error: 'No autenticado' }, { status: 401 });
+
+    const body = await request.json();
+    const academy = ctx.academy;
+    const supabase = ctx.supabase;
+    const todayISO = getTodayLimaISO();
+
+    // 1. Obtener o crear Tutor/Familia
+    let finalGuardian: {
+      id: string;
+      full_name: string;
+      whatsapp_phone: string;
+      portal_token: string;
+      portal_pin: string;
+    };
+
+    if (body.guardianMode === 'existing' && body.existingGuardianId) {
+      const { data: g, error: gErr } = await supabase
+        .from('guardians')
+        .select('id, full_name, whatsapp_phone, portal_token, portal_pin')
+        .eq('id', body.existingGuardianId)
+        .eq('academy_id', academy.id)
+        .single();
+      if (gErr || !g) {
+        return NextResponse.json({ error: 'Familia no encontrada' }, { status: 404 });
+      }
+      finalGuardian = g;
+    } else {
+      const phone = String(body.guardianPhone || '').trim();
+      const cleanDigits = phone.replace(/\D/g, '');
+      const customPin = String(body.guardianPin || '').trim();
+      const autoPin =
+        customPin.length === 4
+          ? customPin
+          : cleanDigits.length >= 4
+          ? cleanDigits.slice(-4)
+          : String(Math.floor(1000 + Math.random() * 9000));
+
+      const { data: newG, error: gErr } = await supabase
+        .from('guardians')
+        .insert({
+          academy_id: academy.id,
+          full_name: String(body.guardianName || '').trim(),
+          whatsapp_phone: phone,
+          portal_pin: autoPin,
+        })
+        .select('id, full_name, whatsapp_phone, portal_token, portal_pin')
+        .single();
+      if (gErr || !newG) {
+        return NextResponse.json({ error: gErr?.message || 'Error creando tutor' }, { status: 500 });
+      }
+      finalGuardian = newG;
+    }
+
+    // 2. Crear Jugador
+    const { data: newPlayer, error: pErr } = await supabase
+      .from('players')
+      .insert({
+        academy_id: academy.id,
+        full_name: String(body.fullName || '').trim(),
+        birth_date: body.birthDate || null,
+        category: body.category || 'adolescente',
+        position: String(body.position || 'General').trim() || 'General',
+        dominant_foot: body.dominantFoot || 'derecho',
+        uniform_size: body.uniformSize?.trim() || null,
+        uniform_status: body.requestUniform ? 'pending' : 'none',
+      })
+      .select('id, full_name')
+      .single();
+
+    if (pErr || !newPlayer) {
+      return NextResponse.json({ error: pErr?.message || 'Error creando alumno' }, { status: 500 });
+    }
+
+    // 3. Vincular Tutor <-> Jugador
+    const { error: linkErr } = await supabase.from('guardian_players').insert({
+      guardian_id: finalGuardian.id,
+      player_id: newPlayer.id,
+      relationship: 'Padre/Madre',
+    });
+    if (linkErr) return NextResponse.json({ error: linkErr.message }, { status: 500 });
+
+    // 4. Crear Inscripción (Pack Semanal)
+    const amountNum = Number(body.weeklyAmount) || academy.default_weekly_fee || 50;
+    const paymentDay = Number(body.paymentDay) || 1;
+    const { data: newEnr, error: enrErr } = await supabase
+      .from('enrollments')
+      .insert({
+        academy_id: academy.id,
+        player_id: newPlayer.id,
+        modality: body.modality || 'group',
+        billing_cycle: 'weekly',
+        amount: amountNum,
+        payment_day_of_week: paymentDay,
+        start_date: todayISO,
+        status: 'active',
+      })
+      .select('id')
+      .single();
+    if (enrErr || !newEnr) {
+      return NextResponse.json({ error: enrErr?.message || 'Error creando plan' }, { status: 500 });
+    }
+
+    // 5. Cobro semanal + uniforme si aplica
+    const weekWin = getCurrentWeekWindow(paymentDay, todayISO);
+    await supabase.from('payment_charges').upsert(
+      {
+        academy_id: academy.id,
+        player_id: newPlayer.id,
+        enrollment_id: newEnr.id,
+        concept: 'weekly_pack',
+        period_label: weekWin.periodLabel,
+        period_start: weekWin.periodStart,
+        period_end: weekWin.periodEnd,
+        due_date: weekWin.dueDate,
+        amount: amountNum,
+        status: 'pending',
+      },
+      { onConflict: 'enrollment_id,period_start', ignoreDuplicates: true }
+    );
+
+    if (body.requestUniform) {
+      await supabase.from('payment_charges').insert({
+        academy_id: academy.id,
+        player_id: newPlayer.id,
+        enrollment_id: newEnr.id,
+        concept: 'uniform',
+        period_label: body.uniformSize
+          ? `Uniforme Talla ${String(body.uniformSize).trim()}`
+          : 'Uniforme de Academia',
+        due_date: todayISO,
+        amount: academy.default_uniform_fee || 80,
+        status: 'pending',
+      });
+    }
+
+    // 6. Asignar a horarios
+    const scheduleIds = Array.isArray(body.selectedScheduleIds) ? body.selectedScheduleIds : [];
+    if (scheduleIds.length > 0) {
+      await supabase.from('schedule_players').insert(
+        scheduleIds.map((sid: string) => ({
+          schedule_id: sid,
+          player_id: newPlayer.id,
+        }))
+      );
+    }
+
+    invalidateWeeklyChargesCache(academy.id);
+    invalidateAcademySnapshot(academy.id);
+
+    return NextResponse.json({
+      ok: true,
+      player: newPlayer,
+      guardian: finalGuardian,
+    });
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : 'Error registrando alumno' },
+      { status: 500 }
+    );
+  }
+}
