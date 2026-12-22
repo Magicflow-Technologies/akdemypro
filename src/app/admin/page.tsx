@@ -85,6 +85,7 @@ export default async function AdminPage() {
       plan_status: u.plan_status || 'trial',
       trial_ends_at: u.trial_ends_at || null,
       created_at: u.created_at,
+      academy_id: ac?.id || null,
       academy_name: ac?.name || null,
       whatsapp_phone: ac?.whatsapp_phone || null,
       player_count: ownedAcademy ? playerCountByAcademy.get(ownedAcademy.id) || 0 : 0,

@@ -17,6 +17,8 @@ import {
   CalendarPlus,
   CheckCircle2,
   XCircle,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { formatFullDate } from '@/lib/dates';
 import { getAppBaseUrl } from '@/lib/supabase/config';
@@ -43,6 +45,7 @@ export interface AdminUserRow {
   plan_status: 'trial' | 'pro' | 'founder' | 'suspended';
   trial_ends_at: string | null;
   created_at: string;
+  academy_id: string | null;
   academy_name: string | null;
   whatsapp_phone: string | null;
   player_count: number;
@@ -70,6 +73,7 @@ export function AdminDashboardClient({
   const [creating, setCreating] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [busyUserId, setBusyUserId] = useState<string | null>(null);
+  const [expandedAcademies, setExpandedAcademies] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string | null>(null);
 
   const nowMs = Date.now();
@@ -78,8 +82,27 @@ export function AdminDashboardClient({
   const availableInvites = invites.filter(
     (i) => !i.used_at && new Date(i.expires_at).getTime() > nowMs
   );
-  const coachUsers = users.filter((u) => u.role !== 'admin' && u.member_role !== 'staff');
+  const topLevelUsers = users.filter((u) => u.member_role !== 'staff');
+  const coachUsers = topLevelUsers.filter((u) => u.role !== 'admin');
   const staffUsers = users.filter((u) => u.member_role === 'staff');
+
+  const staffByAcademyId = new Map<string, AdminUserRow[]>();
+  const orphanStaff: AdminUserRow[] = [];
+  const ownerAcademyIds = new Set(topLevelUsers.map((u) => u.academy_id).filter(Boolean));
+  for (const st of staffUsers) {
+    if (st.academy_id && ownerAcademyIds.has(st.academy_id)) {
+      const list = staffByAcademyId.get(st.academy_id) || [];
+      list.push(st);
+      staffByAcademyId.set(st.academy_id, list);
+    } else {
+      orphanStaff.push(st);
+    }
+  }
+
+  function toggleAcademyTeam(academyId: string) {
+    setExpandedAcademies((prev) => ({ ...prev, [academyId]: !prev[academyId] }));
+  }
+
   const activeTrials = coachUsers.filter(
     (u) =>
       u.plan_status === 'trial' &&
@@ -393,8 +416,10 @@ export function AdminDashboardClient({
           </div>
 
           <div className="divide-y divide-slate-100">
-            {users.map((u) => {
+            {[...topLevelUsers, ...orphanStaff].map((u) => {
               const isStaff = u.member_role === 'staff';
+              const teamMembers = u.academy_id ? staffByAcademyId.get(u.academy_id) || [] : [];
+              const isExpanded = u.academy_id ? Boolean(expandedAcademies[u.academy_id]) : false;
               const left = daysLeft(u.trial_ends_at);
               const isExpired =
                 u.role !== 'admin' &&
@@ -404,136 +429,209 @@ export function AdminDashboardClient({
                 left <= 0;
 
               return (
-                <div
-                  key={u.id}
-                  className="px-5 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3"
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <p className="text-sm font-bold text-slate-900">{u.full_name}</p>
-                      {u.role === 'admin' && (
-                        <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-slate-900 text-emerald-400">
-                          ADMIN
-                        </span>
-                      )}
-                      {isStaff && (
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-800">
-                          Profesor · {u.academy_name || 'Equipo'}
-                        </span>
-                      )}
-                      {!isStaff && u.plan_status === 'founder' && (
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-violet-100 text-violet-700">
-                          Fundador
-                        </span>
-                      )}
-                      {!isStaff && u.plan_status === 'pro' && !isExpired && (
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">
-                          Pro · {left !== null ? `${left}d` : 'Activo'}
-                        </span>
-                      )}
-                      {!isStaff && u.plan_status === 'trial' && !isExpired && (
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-700">
-                          Prueba · quedan {left ?? 0}d
-                        </span>
-                      )}
-                      {isExpired && (
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-100 text-red-700">
-                          Vencido ({Math.abs(left || 0)}d)
-                        </span>
-                      )}
-                      {u.plan_status === 'suspended' && (
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-100 text-red-700">
-                          Suspendido
-                        </span>
-                      )}
+                <div key={u.id}>
+                  <div className="px-5 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <p className="text-sm font-bold text-slate-900">{u.full_name}</p>
+                        {u.role === 'admin' && (
+                          <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-slate-900 text-emerald-400">
+                            ADMIN
+                          </span>
+                        )}
+                        {isStaff && (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-800">
+                            Profesor · {u.academy_name || 'Equipo'}
+                          </span>
+                        )}
+                        {!isStaff && u.plan_status === 'founder' && (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-violet-100 text-violet-700">
+                            Fundador
+                          </span>
+                        )}
+                        {!isStaff && u.plan_status === 'pro' && !isExpired && (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">
+                            Pro · {left !== null ? `${left}d` : 'Activo'}
+                          </span>
+                        )}
+                        {!isStaff && u.plan_status === 'trial' && !isExpired && (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-700">
+                            Prueba · quedan {left ?? 0}d
+                          </span>
+                        )}
+                        {isExpired && (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-100 text-red-700">
+                            Vencido ({Math.abs(left || 0)}d)
+                          </span>
+                        )}
+                        {u.plan_status === 'suspended' && (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-100 text-red-700">
+                            Suspendido
+                          </span>
+                        )}
+                        {teamMembers.length > 0 && u.academy_id && (
+                          <button
+                            type="button"
+                            onClick={() => toggleAcademyTeam(u.academy_id!)}
+                            className={`inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full border transition ${
+                              isExpanded
+                                ? 'bg-sky-600 text-white border-sky-600'
+                                : 'bg-sky-50 text-sky-700 border-sky-200 hover:bg-sky-100'
+                            }`}
+                          >
+                            <Users className="w-3 h-3" />
+                            {teamMembers.length}{' '}
+                            {teamMembers.length === 1 ? 'profesor' : 'profesores'}
+                            {isExpanded ? (
+                              <ChevronUp className="w-3 h-3" />
+                            ) : (
+                              <ChevronDown className="w-3 h-3" />
+                            )}
+                          </button>
+                        )}
+                      </div>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        {u.email}
+                        {isStaff ? (
+                          <>
+                            {' '}
+                            · Profesor contratado en{' '}
+                            <strong className="text-slate-700">{u.academy_name}</strong>
+                          </>
+                        ) : (
+                          <>
+                            {u.academy_name ? ` · ${u.academy_name}` : ' · Sin academia aún'} ·{' '}
+                            <strong>{u.player_count} alumnos</strong>
+                            {u.trial_ends_at && u.plan_status !== 'founder' && u.role !== 'admin'
+                              ? ` · Vence: ${formatFullDate(u.trial_ends_at)}`
+                              : ''}
+                          </>
+                        )}
+                      </p>
                     </div>
-                    <p className="text-xs text-slate-500 mt-0.5">
-                      {u.email}
-                      {isStaff ? (
-                        <>
-                          {' '}
-                          · Profesor contratado en{' '}
-                          <strong className="text-slate-700">{u.academy_name}</strong>
-                        </>
-                      ) : (
-                        <>
-                          {u.academy_name ? ` · ${u.academy_name}` : ' · Sin academia aún'} ·{' '}
-                          <strong>{u.player_count} alumnos</strong>
-                          {u.trial_ends_at && u.plan_status !== 'founder' && u.role !== 'admin'
-                            ? ` · Vence: ${formatFullDate(u.trial_ends_at)}`
-                            : ''}
-                        </>
-                      )}
-                    </p>
+
+                    {u.role !== 'admin' && isStaff && (
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="text-[11px] font-semibold px-3 py-1.5 rounded-xl bg-slate-100 text-slate-600">
+                          Hereda plan del dueño
+                        </span>
+                        <button
+                          type="button"
+                          disabled={busyUserId === u.id}
+                          onClick={() =>
+                            handleUpdateUser(u.id, {
+                              planStatus: u.plan_status === 'suspended' ? 'founder' : 'suspended',
+                            })
+                          }
+                          className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
+                            u.plan_status === 'suspended'
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : 'bg-white text-slate-500 border-slate-200 hover:text-red-600 hover:border-red-200'
+                          }`}
+                        >
+                          {u.plan_status === 'suspended' ? 'Reactivar' : 'Suspender'}
+                        </button>
+                      </div>
+                    )}
+
+                    {u.role !== 'admin' && !isStaff && (
+                      <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          disabled={busyUserId === u.id}
+                          onClick={() => handleUpdateUser(u.id, { addDays: 30 })}
+                          className="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold inline-flex items-center gap-1"
+                        >
+                          <CalendarPlus className="w-3.5 h-3.5" />
+                          +30 días
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busyUserId === u.id}
+                          onClick={() => handleUpdateUser(u.id, { addDays: 7 })}
+                          className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold"
+                        >
+                          +7d
+                        </button>
+                        <select
+                          disabled={busyUserId === u.id}
+                          value={u.plan_status}
+                          onChange={(e) =>
+                            handleUpdateUser(u.id, {
+                              planStatus: e.target.value as
+                                | 'trial'
+                                | 'pro'
+                                | 'founder'
+                                | 'suspended',
+                            })
+                          }
+                          className="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700"
+                        >
+                          <option value="trial">Prueba</option>
+                          <option value="pro">Pro</option>
+                          <option value="founder">Fundador</option>
+                          <option value="suspended">Suspendido</option>
+                        </select>
+                        {u.plan_status === 'suspended' ? (
+                          <CheckCircle2 className="w-4 h-4 text-slate-300 hidden" />
+                        ) : (
+                          <XCircle className="w-4 h-4 text-slate-300 hidden" />
+                        )}
+                      </div>
+                    )}
                   </div>
 
-                  {u.role !== 'admin' && isStaff && (
-                    <div className="flex items-center gap-2 shrink-0">
-                      <span className="text-[11px] font-semibold px-3 py-1.5 rounded-xl bg-slate-100 text-slate-600">
-                        Hereda plan del dueño
-                      </span>
-                      <button
-                        type="button"
-                        disabled={busyUserId === u.id}
-                        onClick={() =>
-                          handleUpdateUser(u.id, {
-                            planStatus: u.plan_status === 'suspended' ? 'founder' : 'suspended',
-                          })
-                        }
-                        className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
-                          u.plan_status === 'suspended'
-                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                            : 'bg-white text-slate-500 border-slate-200 hover:text-red-600 hover:border-red-200'
-                        }`}
-                      >
-                        {u.plan_status === 'suspended' ? 'Reactivar' : 'Suspender'}
-                      </button>
-                    </div>
-                  )}
-
-                  {u.role !== 'admin' && !isStaff && (
-                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        disabled={busyUserId === u.id}
-                        onClick={() => handleUpdateUser(u.id, { addDays: 30 })}
-                        className="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold inline-flex items-center gap-1"
-                      >
-                        <CalendarPlus className="w-3.5 h-3.5" />
-                        +30 días
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busyUserId === u.id}
-                        onClick={() => handleUpdateUser(u.id, { addDays: 7 })}
-                        className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold"
-                      >
-                        +7d
-                      </button>
-                      <select
-                        disabled={busyUserId === u.id}
-                        value={u.plan_status}
-                        onChange={(e) =>
-                          handleUpdateUser(u.id, {
-                            planStatus: e.target.value as
-                              | 'trial'
-                              | 'pro'
-                              | 'founder'
-                              | 'suspended',
-                          })
-                        }
-                        className="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700"
-                      >
-                        <option value="trial">Prueba</option>
-                        <option value="pro">Pro</option>
-                        <option value="founder">Fundador</option>
-                        <option value="suspended">Suspendido</option>
-                      </select>
-                      {u.plan_status === 'suspended' ? (
-                        <CheckCircle2 className="w-4 h-4 text-slate-300 hidden" />
-                      ) : (
-                        <XCircle className="w-4 h-4 text-slate-300 hidden" />
-                      )}
+                  {/* Profesores desplegables pertenecientes a esta academia */}
+                  {isExpanded && teamMembers.length > 0 && (
+                    <div className="bg-slate-50/90 border-t border-slate-100 px-5 sm:pl-10 py-3 space-y-2">
+                      <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                        Equipo de profesores de {u.academy_name} ({teamMembers.length})
+                      </p>
+                      <div className="space-y-2">
+                        {teamMembers.map((st) => (
+                          <div
+                            key={st.id}
+                            className="bg-white rounded-2xl border border-slate-200/80 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                          >
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <p className="text-xs font-bold text-slate-900">{st.full_name}</p>
+                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-800">
+                                  Profesor contratado
+                                </span>
+                                {st.plan_status === 'suspended' && (
+                                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-100 text-red-700">
+                                    Suspendido
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-[11px] text-slate-500 mt-0.5">{st.email}</p>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <span className="text-[11px] font-semibold px-2.5 py-1 rounded-xl bg-slate-100 text-slate-600">
+                                Hereda plan del dueño
+                              </span>
+                              <button
+                                type="button"
+                                disabled={busyUserId === st.id}
+                                onClick={() =>
+                                  handleUpdateUser(st.id, {
+                                    planStatus:
+                                      st.plan_status === 'suspended' ? 'founder' : 'suspended',
+                                  })
+                                }
+                                className={`px-3 py-1 rounded-xl text-xs font-bold border transition ${
+                                  st.plan_status === 'suspended'
+                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                    : 'bg-white text-slate-500 border-slate-200 hover:text-red-600 hover:border-red-200'
+                                }`}
+                              >
+                                {st.plan_status === 'suspended' ? 'Reactivar' : 'Suspender'}
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   )}
                 </div>
