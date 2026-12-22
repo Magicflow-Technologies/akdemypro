@@ -15,14 +15,17 @@ import {
   Users,
   Plus,
   Send,
+  UserCog,
+  X,
 } from 'lucide-react';
 import { ShareRegistrationModal } from '@/components/coach/ShareRegistrationModal';
+import { TeamManagerSection } from '@/components/coach/TeamManagerSection';
 import { formatCurrencyPEN, formatFullDate, formatTimeShort, getDayLabel } from '@/lib/dates';
 import { buildPaymentReminderWhatsAppUrl } from '@/lib/whatsapp';
 import { RegisterPaymentModal, type ChargeToPay } from '@/components/coach/RegisterPaymentModal';
 import { EvaluationModal } from '@/components/coach/EvaluationModal';
 import type { Academy, EvaluationRecord } from '@/types/database';
-import type { MemberPermissions } from '@/lib/permissions';
+import { canManageTeam, type MemberPermissions } from '@/lib/permissions';
 
 export interface HoyAlertItem {
   chargeId: string;
@@ -96,7 +99,9 @@ export function HoyClient({
   const [evalTarget, setEvalTarget] = useState<PendingEvalPlayer | null>(null);
   const [showPendingEvals, setShowPendingEvals] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
+  const [showTeamModal, setShowTeamModal] = useState(false);
 
+  const canManageProfes = canManageTeam(permissions);
   const showFinanceAlerts = permissions.view_debts || permissions.register_payments;
   const overdueCount = alerts.filter((a) => a.daysOverdue > 0).length;
   const dueTodayCount = alerts.filter((a) => a.daysOverdue === 0).length;
@@ -105,7 +110,7 @@ export function HoyClient({
   return (
     <div className="space-y-6">
       {/* Saludo superior */}
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-emerald-600">
             {getDayLabel(todayDow)}, {formatFullDate(todayISO)}
@@ -114,25 +119,39 @@ export function HoyClient({
             Hola, {coachDisplayName}
           </h1>
         </div>
-        {permissions.manage_sports && (
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => setShowShareModal(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold shadow-xs transition"
-          >
-            <Send className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Enviar registro</span>
-            <span className="sm:hidden">Registro</span>
-          </button>
-          <Link
-            href="/alumnos?nuevo=1"
-            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition"
-          >
-            <Plus className="w-4 h-4" />
-            Alumno
-          </Link>
-        </div>
+        {(permissions.manage_sports || canManageProfes) && (
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {canManageProfes && (
+              <button
+                type="button"
+                onClick={() => setShowTeamModal(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-sm transition"
+              >
+                <UserCog className="w-4 h-4 text-emerald-400" />
+                <span>Profesores</span>
+              </button>
+            )}
+            {permissions.manage_sports && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setShowShareModal(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold shadow-xs transition"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Enviar registro</span>
+                  <span className="sm:hidden">Registro</span>
+                </button>
+                <Link
+                  href="/alumnos?nuevo=1"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition"
+                >
+                  <Plus className="w-4 h-4" />
+                  Alumno
+                </Link>
+              </>
+            )}
+          </div>
         )}
       </div>
 
@@ -471,6 +490,34 @@ export function HoyClient({
       )}
       {showShareModal && (
         <ShareRegistrationModal academy={academy} onClose={() => setShowShareModal(false)} />
+      )}
+
+      {showTeamModal && canManageProfes && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="w-full sm:max-w-2xl bg-slate-50 rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden max-h-[92vh] flex flex-col">
+            <div className="px-5 py-4 bg-white border-b border-slate-100 flex items-center justify-between shrink-0">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-slate-900 text-emerald-400 flex items-center justify-center">
+                  <UserCog className="w-4 h-4" />
+                </div>
+                <div>
+                  <h2 className="text-base font-bold text-slate-900">Equipo y Permisos</h2>
+                  <p className="text-[11px] text-slate-500">Solo visible para Control total</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowTeamModal(false)}
+                className="p-2 rounded-xl text-slate-400 hover:bg-slate-100"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-4 sm:p-5 overflow-y-auto">
+              <TeamManagerSection academyName={academy.name} />
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
