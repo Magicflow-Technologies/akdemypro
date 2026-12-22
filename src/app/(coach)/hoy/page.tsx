@@ -12,7 +12,7 @@ import type { EvaluationRecord } from '@/types/database';
 export const dynamic = 'force-dynamic';
 
 export default async function HoyPage() {
-  const { academy } = await requireCoachAcademy();
+  const { academy, account, permissions } = await requireCoachAcademy();
   const snap = await getAcademySnapshot(academy.id);
 
   const todayISO = getTodayLimaISO();
@@ -37,20 +37,23 @@ export default async function HoyPage() {
     }
   }
 
-  const alerts: HoyAlertItem[] = snap.charges
-    .filter((c) => (c.status === 'pending' || c.status === 'partial') && c.due_date <= todayISO)
-    .sort((a, b) => a.due_date.localeCompare(b.due_date))
-    .map((c) => ({
-      chargeId: c.id,
-      playerId: c.player_id,
-      playerName: playerMap.get(c.player_id)?.full_name || 'Alumno',
-      concept: c.concept,
-      periodLabel: c.period_label,
-      dueDate: c.due_date,
-      daysOverdue: Math.max(0, daysBetween(c.due_date, todayISO)),
-      amount: Number(c.amount),
-      guardian: guardianByPlayer.get(c.player_id) || null,
-    }));
+  const canSeeAlerts = permissions.view_debts || permissions.register_payments;
+  const alerts: HoyAlertItem[] = canSeeAlerts
+    ? snap.charges
+        .filter((c) => (c.status === 'pending' || c.status === 'partial') && c.due_date <= todayISO)
+        .sort((a, b) => a.due_date.localeCompare(b.due_date))
+        .map((c) => ({
+          chargeId: c.id,
+          playerId: c.player_id,
+          playerName: playerMap.get(c.player_id)?.full_name || 'Alumno',
+          concept: c.concept,
+          periodLabel: c.period_label,
+          dueDate: c.due_date,
+          daysOverdue: Math.max(0, daysBetween(c.due_date, todayISO)),
+          amount: Number(c.amount),
+          guardian: guardianByPlayer.get(c.player_id) || null,
+        }))
+    : [];
 
   const sessionsToday = snap.recentSessions.filter((s) => s.session_date === todayISO);
   const takenScheduleIds = new Set(sessionsToday.map((s) => s.schedule_id).filter(Boolean));
@@ -101,6 +104,8 @@ export default async function HoyPage() {
   return (
     <HoyClient
       academy={academy}
+      coachDisplayName={account.full_name}
+      permissions={permissions}
       todayISO={todayISO}
       todayDow={todayDow}
       alerts={alerts}

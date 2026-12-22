@@ -22,6 +22,7 @@ import { buildPaymentReminderWhatsAppUrl } from '@/lib/whatsapp';
 import { RegisterPaymentModal, type ChargeToPay } from '@/components/coach/RegisterPaymentModal';
 import { EvaluationModal } from '@/components/coach/EvaluationModal';
 import type { Academy, EvaluationRecord } from '@/types/database';
+import type { MemberPermissions } from '@/lib/permissions';
 
 export interface HoyAlertItem {
   chargeId: string;
@@ -67,6 +68,8 @@ export interface PendingEvalPlayer {
 
 interface HoyClientProps {
   academy: Academy;
+  coachDisplayName: string;
+  permissions: MemberPermissions;
   todayISO: string;
   todayDow: number;
   alerts: HoyAlertItem[];
@@ -78,6 +81,8 @@ interface HoyClientProps {
 
 export function HoyClient({
   academy,
+  coachDisplayName,
+  permissions,
   todayISO,
   todayDow,
   alerts,
@@ -92,6 +97,7 @@ export function HoyClient({
   const [showPendingEvals, setShowPendingEvals] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
 
+  const showFinanceAlerts = permissions.view_debts || permissions.register_payments;
   const overdueCount = alerts.filter((a) => a.daysOverdue > 0).length;
   const dueTodayCount = alerts.filter((a) => a.daysOverdue === 0).length;
   const totalPendingAmount = alerts.reduce((s, a) => s + a.amount, 0);
@@ -105,9 +111,10 @@ export function HoyClient({
             {getDayLabel(todayDow)}, {formatFullDate(todayISO)}
           </p>
           <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight mt-0.5">
-            Hola, {academy.coach_name}
+            Hola, {coachDisplayName}
           </h1>
         </div>
+        {permissions.manage_sports && (
         <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
@@ -126,6 +133,7 @@ export function HoyClient({
             Alumno
           </Link>
         </div>
+        )}
       </div>
 
       {/* Estado inicial si aún no hay alumnos */}
@@ -152,7 +160,8 @@ export function HoyClient({
         </div>
       )}
 
-      {/* BLOQUE 1: ALERTAS DE COBROS (Dolor #1 del profe) */}
+      {/* BLOQUE 1: ALERTAS DE COBROS (Solo si tiene permiso de deudas o cobros) */}
+      {showFinanceAlerts && (
       <section className="bg-white rounded-3xl border border-slate-200 shadow-xs overflow-hidden">
         <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
@@ -236,24 +245,26 @@ export function HoyClient({
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setPayingCharge({
-                          id: item.chargeId,
-                          playerId: item.playerId,
-                          playerName: item.playerName,
-                          guardianId: item.guardian?.id || null,
-                          concept: item.concept,
-                          periodLabel: item.periodLabel,
-                          amount: item.amount,
-                        })
-                      }
-                      className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition"
-                    >
-                      <Wallet className="w-3.5 h-3.5" />
-                      Cobrar
-                    </button>
+                    {permissions.register_payments && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPayingCharge({
+                            id: item.chargeId,
+                            playerId: item.playerId,
+                            playerName: item.playerName,
+                            guardianId: item.guardian?.id || null,
+                            concept: item.concept,
+                            periodLabel: item.periodLabel,
+                            amount: item.amount,
+                          })
+                        }
+                        className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition"
+                      >
+                        <Wallet className="w-3.5 h-3.5" />
+                        Cobrar
+                      </button>
+                    )}
                     {waUrl && (
                       <a
                         href={waUrl}
@@ -272,6 +283,7 @@ export function HoyClient({
           </div>
         )}
       </section>
+      )}
 
       {/* BLOQUE 2: MIS CLASES DE HOY */}
       <section className="bg-white rounded-3xl border border-slate-200 shadow-xs overflow-hidden">

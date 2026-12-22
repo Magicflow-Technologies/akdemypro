@@ -19,6 +19,7 @@ import { formatPaymentMethodLabel } from '@/lib/format';
 import { buildPaymentReminderWhatsAppUrl } from '@/lib/whatsapp';
 import { RegisterPaymentModal, type ChargeToPay } from '@/components/coach/RegisterPaymentModal';
 import type { Academy } from '@/types/database';
+import type { MemberPermissions } from '@/lib/permissions';
 
 export interface ChargeRow {
   id: string;
@@ -49,6 +50,7 @@ export interface PaymentHistoryRow {
 
 interface PagosClientProps {
   academy: Academy;
+  permissions: MemberPermissions;
   todayISO: string;
   charges: ChargeRow[];
   payments: PaymentHistoryRow[];
@@ -60,6 +62,7 @@ interface PagosClientProps {
 
 export function PagosClient({
   academy,
+  permissions,
   todayISO,
   charges,
   payments,
@@ -162,7 +165,7 @@ export function PagosClient({
           <h1 className="text-2xl font-extrabold text-slate-900">Pagos y Caja</h1>
           <p className="text-xs text-slate-500">Control semanal · Yape, Plin, Efectivo</p>
         </div>
-        {players.length > 0 && (
+        {players.length > 0 && permissions.register_payments && (
           <button
             type="button"
             onClick={() => setShowExtraModal(true)}
@@ -174,14 +177,20 @@ export function PagosClient({
         )}
       </div>
 
-      {/* 3 KPIs semanales */}
-      <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
-        <div className="bg-white rounded-2xl border border-slate-200 p-3.5 sm:p-4">
-          <p className="text-[11px] font-semibold text-slate-500">Cobrado (sem.)</p>
-          <p className="text-lg sm:text-2xl font-extrabold text-emerald-600 mt-1">
-            {formatCurrencyPEN(collectedThisWeek)}
-          </p>
-        </div>
+      {/* KPIs semanales según permisos */}
+      <div
+        className={`grid gap-2.5 sm:gap-4 ${
+          permissions.view_revenue ? 'grid-cols-3' : 'grid-cols-2'
+        }`}
+      >
+        {permissions.view_revenue && (
+          <div className="bg-white rounded-2xl border border-slate-200 p-3.5 sm:p-4">
+            <p className="text-[11px] font-semibold text-slate-500">Cobrado (sem.)</p>
+            <p className="text-lg sm:text-2xl font-extrabold text-emerald-600 mt-1">
+              {formatCurrencyPEN(collectedThisWeek)}
+            </p>
+          </div>
+        )}
         <div className="bg-white rounded-2xl border border-slate-200 p-3.5 sm:p-4">
           <p className="text-[11px] font-semibold text-slate-500">Por cobrar</p>
           <p className="text-lg sm:text-2xl font-extrabold text-amber-600 mt-1">
@@ -288,26 +297,28 @@ export function PagosClient({
                   </div>
 
                   <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setPayingCharges(
-                          fam.items.map((i) => ({
-                            id: i.id,
-                            playerId: i.playerId,
-                            playerName: i.playerName,
-                            guardianId: fam.guardianId,
-                            concept: i.concept,
-                            periodLabel: i.periodLabel,
-                            amount: i.amount,
-                          }))
-                        )
-                      }
-                      className="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5"
-                    >
-                      <Wallet className="w-3.5 h-3.5" />
-                      Cobrar todo ({formatCurrencyPEN(fam.pendingTotal)})
-                    </button>
+                    {permissions.register_payments && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPayingCharges(
+                            fam.items.map((i) => ({
+                              id: i.id,
+                              playerId: i.playerId,
+                              playerName: i.playerName,
+                              guardianId: fam.guardianId,
+                              concept: i.concept,
+                              periodLabel: i.periodLabel,
+                              amount: i.amount,
+                            }))
+                          )
+                        }
+                        className="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5"
+                      >
+                        <Wallet className="w-3.5 h-3.5" />
+                        Cobrar todo ({formatCurrencyPEN(fam.pendingTotal)})
+                      </button>
+                    )}
                     {waUrl && (
                       <a
                         href={waUrl}
@@ -393,26 +404,28 @@ export function PagosClient({
 
                     {!isPaid && (
                       <div className="flex items-center gap-2 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setPayingCharges([
-                              {
-                                id: ch.id,
-                                playerId: ch.playerId,
-                                playerName: ch.playerName,
-                                guardianId: ch.guardian?.id || null,
-                                concept: ch.concept,
-                                periodLabel: ch.periodLabel,
-                                amount: ch.amount,
-                              },
-                            ])
-                          }
-                          className="flex-1 sm:flex-none px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5"
-                        >
-                          <Wallet className="w-3.5 h-3.5" />
-                          Cobrar
-                        </button>
+                        {permissions.register_payments && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPayingCharges([
+                                {
+                                  id: ch.id,
+                                  playerId: ch.playerId,
+                                  playerName: ch.playerName,
+                                  guardianId: ch.guardian?.id || null,
+                                  concept: ch.concept,
+                                  periodLabel: ch.periodLabel,
+                                  amount: ch.amount,
+                                },
+                              ])
+                            }
+                            className="flex-1 sm:flex-none px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5"
+                          >
+                            <Wallet className="w-3.5 h-3.5" />
+                            Cobrar
+                          </button>
+                        )}
                         {waUrl && (
                           <a
                             href={waUrl}
@@ -434,8 +447,8 @@ export function PagosClient({
         </div>
       )}
 
-      {/* Últimos pagos recibidos */}
-      {payments.length > 0 && (
+      {/* Últimos pagos recibidos (Solo si tiene permiso Ver ingresos totales) */}
+      {permissions.view_revenue && payments.length > 0 && (
         <section className="bg-white rounded-3xl border border-slate-200 overflow-hidden">
           <div className="px-5 py-3.5 border-b border-slate-100">
             <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">

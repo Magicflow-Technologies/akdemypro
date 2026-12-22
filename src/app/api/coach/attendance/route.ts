@@ -6,6 +6,12 @@ export async function POST(request: Request) {
   try {
     const ctx = await getCoachContextForApi();
     if (!ctx || !ctx.academy) return NextResponse.json({ error: 'No autenticado' }, { status: 401 });
+    if (!ctx.permissions.manage_attendance) {
+      return NextResponse.json(
+        { error: 'No tienes permiso para registrar asistencias.' },
+        { status: 403 }
+      );
+    }
 
     const body = await request.json();
     const academyId = ctx.academy.id;

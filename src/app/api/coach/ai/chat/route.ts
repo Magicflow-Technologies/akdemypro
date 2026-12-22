@@ -16,6 +16,13 @@ export async function POST(request: Request) {
     if (!ctx || !ctx.academy) {
       return NextResponse.json({ error: 'No autenticado' }, { status: 401 });
     }
+    if (!ctx.permissions.use_ai_assistant) {
+      return NextResponse.json(
+        { error: 'Tu cuenta no tiene habilitado el Asistente IA.' },
+        { status: 403 }
+      );
+    }
+    const perms = ctx.permissions;
 
     const apiKey = (process.env.DEEPSEEK_API_KEY || '').trim();
     if (!apiKey || apiKey.includes('pega_aqui')) {
@@ -81,12 +88,22 @@ export async function POST(request: Request) {
         uniformSize: p.uniform_size,
         uniformStatus: p.uniform_status,
         modality: enr?.modality || 'group',
-        weeklyFee: enr ? Number(enr.amount) : Number(academy.default_weekly_fee),
-        payDay: enr ? getDayLabel(enr.payment_day_of_week) : 'Lunes',
+        ...(perms.view_fees
+          ? {
+              weeklyFee: enr ? Number(enr.amount) : Number(academy.default_weekly_fee),
+              payDay: enr ? getDayLabel(enr.payment_day_of_week) : 'Lunes',
+            }
+          : {}),
         guardian: guardianByPlayer.get(p.id) || null,
-        pendingCharges: pending,
+        ...(perms.view_debts || perms.register_payments ? { pendingCharges: pending } : {}),
       };
     });
+
+    const totalRevenueThisMonth = perms.view_revenue
+      ? snap.payments
+          .filter((pay) => pay.paid_at.slice(0, 7) === todayISO.slice(0, 7))
+          .reduce((sum, pay) => sum + Number(pay.amount), 0)
+      : null;
 
     const compactRoutines = snap.routines.slice(0, 30).map((r) => ({
       id: r.id,
@@ -110,9 +127,19 @@ export async function POST(request: Request) {
       playerIds: s.playerIds,
     }));
 
-    const systemPrompt = `Eres el asistente inteligente de AKdemypro para el entrenador "${academy.coach_name}" de la academia "${academy.name}" (Perú, moneda Soles S/).
+    const systemPrompt = `Eres el asistente inteligente de AKdemypro para "${ctx.account.full_name}" de la academia "${academy.name}" (Perú, moneda Soles S/).
 Fecha actual en Perú: ${todayISO} (${getDayLabel(todayDow)}, día ${todayDow} donde 1=Lunes..7=Domingo).
-Tarifa semanal base de la academia: S/ ${academy.default_weekly_fee}. Tarifa uniforme: S/ ${academy.default_uniform_fee}.
+${perms.view_fees ? `Tarifa semanal base de la academia: S/ ${academy.default_weekly_fee}. Tarifa uniforme: S/ ${academy.default_uniform_fee}.` : 'IMPORTANTE: Este profesor NO tiene permiso para ver ni modificar tarifas ni montos.'}
+${perms.view_revenue && totalRevenueThisMonth !== null ? `Ingresos cobrados del mes actual (últimos 40 pagos): S/ ${totalRevenueThisMonth}.` : 'IMPORTANTE: Este profesor NO tiene permiso para ver ingresos totales ni dinero de la caja.'}
+
+PERMISOS EXACTOS DE ESTE USUARIO (RESPETAR ESTRICTAMENTE):
+- Ver ingresos totales: ${perms.view_revenue ? 'SÍ' : 'NO'}
+- Ver/editar tarifas: ${perms.view_fees ? 'SÍ' : 'NO'}
+- Ver deudas de alumnos: ${perms.view_debts ? 'SÍ' : 'NO'}
+- Registrar cobros/pagos: ${perms.register_payments ? 'SÍ' : 'NO'}
+- Tomar/ver asistencias: ${perms.manage_attendance ? 'SÍ' : 'NO'}
+- Funcionalidades futbolísticas (alumnos, horarios, stats, rutinas): ${perms.manage_sports ? 'SÍ' : 'NO'}
+Si el usuario pide información o una acción para la cual tiene permiso "NO", responde cortésmente que no tiene permiso para esa sección y deja "action": null.
 
 DATOS ACTUALES DE LA ACADEMIA (JSON):
 ALUMNOS: ${JSON.stringify(compactPlayers)}

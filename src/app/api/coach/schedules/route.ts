@@ -7,6 +7,9 @@ export async function POST(request: Request) {
   try {
     const ctx = await getCoachContextForApi();
     if (!ctx || !ctx.academy) return NextResponse.json({ error: 'No autenticado' }, { status: 401 });
+    if (!ctx.permissions.manage_sports) {
+      return NextResponse.json({ error: 'No tienes permiso para editar horarios.' }, { status: 403 });
+    }
 
     const body = await request.json();
     const { data: created, error } = await ctx.supabase
@@ -51,6 +54,9 @@ export async function DELETE(request: Request) {
   try {
     const ctx = await getCoachContextForApi();
     if (!ctx || !ctx.academy) return NextResponse.json({ error: 'No autenticado' }, { status: 401 });
+    if (!ctx.permissions.manage_sports) {
+      return NextResponse.json({ error: 'No tienes permiso para editar horarios.' }, { status: 403 });
+    }
 
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');

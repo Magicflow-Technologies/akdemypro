@@ -7,6 +7,12 @@ export async function POST(request: Request) {
   try {
     const ctx = await getCoachContextForApi();
     if (!ctx || !ctx.academy) return NextResponse.json({ error: 'No autenticado' }, { status: 401 });
+    if (!ctx.permissions.register_payments && !ctx.permissions.view_debts) {
+      return NextResponse.json(
+        { error: 'No tienes permiso para gestionar cobros.' },
+        { status: 403 }
+      );
+    }
 
     const body = await request.json();
     const { error } = await ctx.supabase.from('payment_charges').insert({

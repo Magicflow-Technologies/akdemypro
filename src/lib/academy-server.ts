@@ -4,6 +4,11 @@ import { redirect } from 'next/navigation';
 import { createAdminSupabaseClient } from '@/lib/supabase/server';
 import { COACH_COOKIE_NAME, verifyCoachSession } from '@/lib/coach-session';
 import { getCurrentWeekWindow, getTodayLimaISO } from '@/lib/dates';
+import {
+  OWNER_PERMISSIONS,
+  normalizePermissions,
+  type MemberPermissions,
+} from '@/lib/permissions';
 import type { Academy } from '@/types/database';
 
 export interface AccountInfo {
@@ -16,10 +21,16 @@ export interface AccountInfo {
   trial_ends_at: string | null;
 }
 
+interface ResolvedAcademyAccess {
+  academy: Academy;
+  permissions: MemberPermissions;
+  ownerAccount: AccountInfo | null;
+}
+
 // Caché ligero en memoria del servidor con Stale-While-Revalidate
-const academyCache = new Map<
+const academyAccessCache = new Map<
   string,
-  { data: Academy; freshUntil: number; staleUntil: number }
+  { data: ResolvedAcademyAccess; freshUntil: number; staleUntil: number }
 >();
 const accountCache = new Map<
   string,
@@ -29,12 +40,25 @@ const weeklyChargesCheckedDay = new Map<string, string>(); // academyId -> YYYY-
 const ACADEMY_FRESH_MS = 60_000;
 const ACADEMY_STALE_MS = 10 * 60_000;
 
-export function invalidateAcademyCache(userId: string) {
-  academyCache.delete(userId);
+export function invalidateAcademyCache(userId?: string) {
+  if (userId) {
+    academyAccessCache.delete(userId);
+  } else {
+    academyAccessCache.clear();
+  }
+}
+
+export function invalidateAllAcademyAccessForAcademy(academyId: string) {
+  for (const [uid, entry] of academyAccessCache.entries()) {
+    if (entry.data.academy.id === academyId) {
+      academyAccessCache.delete(uid);
+    }
+  }
 }
 
 export function invalidateAccountCache(userId: string) {
   accountCache.delete(userId);
+  academyAccessCache.delete(userId);
 }
 
 export function invalidateWeeklyChargesCache(academyId: string) {
@@ -63,8 +87,7 @@ async function refreshAccountForUser(userId: string): Promise<AccountInfo | null
     full_name: data.full_name || 'Entrenador',
     role: data.role === 'admin' ? 'admin' : 'coach',
     active: data.active !== false,
-    plan_status:
-      (data.plan_status as AccountInfo['plan_status']) || 'trial',
+    plan_status: (data.plan_status as AccountInfo['plan_status']) || 'trial',
     trial_ends_at: data.trial_ends_at || null,
   };
 
@@ -112,39 +135,88 @@ export function getTrialDaysLeft(account: AccountInfo): number | null {
   return Math.ceil(diffMs / (1000 * 60 * 60 * 24));
 }
 
-async function refreshAcademyForUser(userId: string): Promise<Academy | null> {
+async function refreshAcademyAccessForUser(userId: string): Promise<ResolvedAcademyAccess | null> {
   const supabase = createAdminSupabaseClient();
-  const { data: academy } = await supabase
+
+  // 1. Verificar si es dueño directo de una academia
+  const { data: ownedAcademy } = await supabase
     .from('academies')
     .select('*')
     .eq('owner_id', userId)
     .maybeSingle();
 
-  if (academy) {
+  if (ownedAcademy) {
+    const ownerAcc = await fetchAccountForUser(userId);
+    const resolved: ResolvedAcademyAccess = {
+      academy: ownedAcademy as Academy,
+      permissions: OWNER_PERMISSIONS,
+      ownerAccount: ownerAcc,
+    };
     const now = Date.now();
-    academyCache.set(userId, {
-      data: academy as Academy,
+    academyAccessCache.set(userId, {
+      data: resolved,
       freshUntil: now + ACADEMY_FRESH_MS,
       staleUntil: now + ACADEMY_STALE_MS,
     });
-    return academy as Academy;
+    return resolved;
   }
-  return null;
+
+  // 2. Verificar si es profesor invitado en academy_members
+  const { data: membership, error: memErr } = await supabase
+    .from('academy_members')
+    .select('*')
+    .eq('user_id', userId)
+    .eq('active', true)
+    .order('created_at', { ascending: true })
+    .limit(1)
+    .maybeSingle();
+
+  if (memErr || !membership) {
+    return null;
+  }
+
+  const { data: memberAcademy } = await supabase
+    .from('academies')
+    .select('*')
+    .eq('id', membership.academy_id)
+    .maybeSingle();
+
+  if (!memberAcademy) return null;
+
+  const ownerAcc = await fetchAccountForUser(memberAcademy.owner_id);
+  const isOwner = memberAcademy.owner_id === userId || membership.member_role === 'owner';
+  const permissions = normalizePermissions(membership, isOwner);
+
+  const resolved: ResolvedAcademyAccess = {
+    academy: memberAcademy as Academy,
+    permissions,
+    ownerAccount: ownerAcc,
+  };
+
+  const now = Date.now();
+  academyAccessCache.set(userId, {
+    data: resolved,
+    freshUntil: now + ACADEMY_FRESH_MS,
+    staleUntil: now + ACADEMY_STALE_MS,
+  });
+
+  return resolved;
 }
 
-const fetchAcademyForUser = cache(async (userId: string): Promise<Academy | null> => {
-  const now = Date.now();
-  const cached = academyCache.get(userId);
-  if (cached && cached.freshUntil > now) {
-    return cached.data;
+const fetchAcademyAccessForUser = cache(
+  async (userId: string): Promise<ResolvedAcademyAccess | null> => {
+    const now = Date.now();
+    const cached = academyAccessCache.get(userId);
+    if (cached && cached.freshUntil > now) {
+      return cached.data;
+    }
+    if (cached && cached.staleUntil > now) {
+      void refreshAcademyAccessForUser(userId).catch(() => {});
+      return cached.data;
+    }
+    return refreshAcademyAccessForUser(userId);
   }
-  if (cached && cached.staleUntil > now) {
-    void refreshAcademyForUser(userId).catch(() => {});
-    return cached.data;
-  }
-
-  return refreshAcademyForUser(userId);
-});
+);
 
 export async function getCoachContextForApi(): Promise<{
   supabase: ReturnType<typeof createAdminSupabaseClient>;
@@ -152,22 +224,25 @@ export async function getCoachContextForApi(): Promise<{
   email: string;
   account: AccountInfo;
   academy: Academy | null;
+  permissions: MemberPermissions;
 } | null> {
   const session = await getCoachSessionFromCookies();
   if (!session) return null;
 
   const account = await fetchAccountForUser(session.userId);
-  if (!account || isAccountAccessBlocked(account)) return null;
+  if (!account || !account.active) return null;
 
-  const supabase = createAdminSupabaseClient();
-  const academy = await fetchAcademyForUser(session.userId);
+  const access = await fetchAcademyAccessForUser(session.userId);
+  const billingAccount = access?.ownerAccount || account;
+  if (isAccountAccessBlocked(billingAccount)) return null;
 
   return {
-    supabase,
+    supabase: createAdminSupabaseClient(),
     userId: session.userId,
     email: session.email,
     account,
-    academy,
+    academy: access?.academy || null,
+    permissions: access?.permissions || OWNER_PERMISSIONS,
   };
 }
 
@@ -176,6 +251,8 @@ export async function requireCoachAcademy(): Promise<{
   userId: string;
   account: AccountInfo;
   academy: Academy;
+  permissions: MemberPermissions;
+  billingAccount: AccountInfo;
 }> {
   const session = await getCoachSessionFromCookies();
   if (!session) {
@@ -183,24 +260,32 @@ export async function requireCoachAcademy(): Promise<{
   }
 
   const account = await fetchAccountForUser(session.userId);
-  if (!account) {
+  if (!account || !account.active) {
     redirect('/login');
   }
 
-  if (isAccountAccessBlocked(account)) {
-    redirect('/suscripcion-vencida');
+  const access = await fetchAcademyAccessForUser(session.userId);
+
+  if (!access) {
+    if (isAccountAccessBlocked(account)) {
+      redirect('/suscripcion-vencida');
+    }
+    redirect('/onboarding');
   }
 
-  const academy = await fetchAcademyForUser(session.userId);
-  if (!academy) {
-    redirect('/onboarding');
+  // Heredar vigencia del plan de 30 días / suscripción del dueño de la academia
+  const billingAccount = access.ownerAccount || account;
+  if (isAccountAccessBlocked(billingAccount)) {
+    redirect('/suscripcion-vencida');
   }
 
   return {
     supabase: createAdminSupabaseClient(),
     userId: session.userId,
     account,
-    academy,
+    academy: access.academy,
+    permissions: access.permissions,
+    billingAccount,
   };
 }
 

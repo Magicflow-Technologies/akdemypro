@@ -8,6 +8,9 @@ export async function POST(request: Request) {
   try {
     const ctx = await getCoachContextForApi();
     if (!ctx || !ctx.academy) return NextResponse.json({ error: 'No autenticado' }, { status: 401 });
+    if (!ctx.permissions.manage_sports) {
+      return NextResponse.json({ error: 'No tienes permiso para inscribir alumnos.' }, { status: 403 });
+    }
 
     const body = await request.json();
     const academy = ctx.academy;
@@ -101,7 +104,9 @@ export async function POST(request: Request) {
     if (linkErr) return NextResponse.json({ error: linkErr.message }, { status: 500 });
 
     // 4. Crear Inscripción (Pack Semanal)
-    const amountNum = Number(body.weeklyAmount) || academy.default_weekly_fee || 50;
+    const amountNum = ctx.permissions.view_fees
+      ? Number(body.weeklyAmount) || academy.default_weekly_fee || 50
+      : academy.default_weekly_fee || 50;
     const paymentDay = Number(body.paymentDay) || 1;
     const { data: newEnr, error: enrErr } = await supabase
       .from('enrollments')

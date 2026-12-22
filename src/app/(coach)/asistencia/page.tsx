@@ -1,3 +1,4 @@
+import { redirect } from 'next/navigation';
 import { requireCoachAcademy } from '@/lib/academy-server';
 import { getAcademySnapshot } from '@/lib/academy-snapshot';
 import { getTodayLimaISO } from '@/lib/dates';
@@ -11,7 +12,10 @@ export default async function AsistenciaPage({
   searchParams: Promise<{ scheduleId?: string; sessionId?: string }>;
 }) {
   const params = await searchParams;
-  const { academy } = await requireCoachAcademy();
+  const { academy, permissions } = await requireCoachAcademy();
+  if (!permissions.manage_attendance) {
+    redirect('/hoy');
+  }
   const snap = await getAcademySnapshot(academy.id);
   const todayISO = getTodayLimaISO();
 

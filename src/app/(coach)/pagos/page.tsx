@@ -1,5 +1,7 @@
+import { redirect } from 'next/navigation';
 import { requireCoachAcademy } from '@/lib/academy-server';
 import { getAcademySnapshot } from '@/lib/academy-snapshot';
+import { canAccessPaymentsTab } from '@/lib/permissions';
 import { getCurrentWeekWindow, getTodayLimaISO, daysBetween } from '@/lib/dates';
 import {
   PagosClient,
@@ -10,7 +12,10 @@ import {
 export const dynamic = 'force-dynamic';
 
 export default async function PagosPage() {
-  const { academy } = await requireCoachAcademy();
+  const { academy, permissions } = await requireCoachAcademy();
+  if (!canAccessPaymentsTab(permissions)) {
+    redirect('/hoy');
+  }
   const snap = await getAcademySnapshot(academy.id);
 
   const todayISO = getTodayLimaISO();
@@ -75,13 +80,14 @@ export default async function PagosPage() {
   return (
     <PagosClient
       academy={academy}
+      permissions={permissions}
       todayISO={todayISO}
-      charges={charges}
-      payments={payments}
+      charges={permissions.view_debts || permissions.register_payments ? charges : []}
+      payments={permissions.view_revenue ? payments : []}
       players={snap.players.map((p) => ({ id: p.id, full_name: p.full_name }))}
-      collectedThisWeek={collectedThisWeek}
-      pendingUpcomingTotal={pendingUpcomingTotal}
-      overdueTotal={overdueTotal}
+      collectedThisWeek={permissions.view_revenue ? collectedThisWeek : 0}
+      pendingUpcomingTotal={permissions.view_debts || permissions.register_payments ? pendingUpcomingTotal : 0}
+      overdueTotal={permissions.view_debts || permissions.register_payments ? overdueTotal : 0}
     />
   );
 }

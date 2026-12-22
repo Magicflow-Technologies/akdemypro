@@ -18,7 +18,7 @@ export default async function PlayerDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const { supabase, academy } = await requireCoachAcademy();
+  const { supabase, academy, permissions } = await requireCoachAcademy();
 
   const [playerRes, linksRes, enrRes, attRes, chargesRes, paymentsRes, evalsRes, schedulesRes] =
     await Promise.all([
@@ -123,12 +123,17 @@ export default async function PlayerDetailPage({
   return (
     <PlayerDetailClient
       academy={academy}
+      permissions={permissions}
       player={playerRes.data as Player}
       guardian={guardian}
       enrollment={(enrRes.data as Enrollment | null) || null}
-      attendance={attendance}
-      charges={(chargesRes.data as PaymentCharge[]) || []}
-      payments={(paymentsRes.data as PaymentRecord[]) || []}
+      attendance={permissions.manage_attendance ? attendance : []}
+      charges={
+        permissions.view_debts || permissions.register_payments
+          ? ((chargesRes.data as PaymentCharge[]) || [])
+          : []
+      }
+      payments={permissions.view_revenue ? ((paymentsRes.data as PaymentRecord[]) || []) : []}
       evaluations={(evalsRes.data as EvaluationRecord[]) || []}
       schedules={schedules}
     />

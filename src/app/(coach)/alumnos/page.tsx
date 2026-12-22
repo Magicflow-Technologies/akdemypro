@@ -17,7 +17,7 @@ export default async function AlumnosPage({
   searchParams: Promise<{ nuevo?: string }>;
 }) {
   const params = await searchParams;
-  const { academy } = await requireCoachAcademy();
+  const { academy, permissions } = await requireCoachAcademy();
   const snap = await getAcademySnapshot(academy.id);
   const todayISO = getTodayLimaISO();
 
@@ -59,9 +59,11 @@ export default async function AlumnosPage({
       position: p.position,
       uniform_status: p.uniform_status,
       modality: enr?.modality || 'group',
-      weekly_amount: Number(enr?.amount || academy.default_weekly_fee),
+      weekly_amount: permissions.view_fees
+        ? Number(enr?.amount || academy.default_weekly_fee)
+        : 0,
       payment_day_of_week: enr?.payment_day_of_week || 1,
-      overdue_amount: debtByPlayer.get(p.id) || 0,
+      overdue_amount: permissions.view_debts ? debtByPlayer.get(p.id) || 0 : 0,
       guardian: g
         ? {
             id: g.id,
@@ -94,6 +96,7 @@ export default async function AlumnosPage({
   return (
     <AlumnosClient
       academy={academy}
+      permissions={permissions}
       players={players}
       guardians={guardianOptions}
       schedules={scheduleOptions}

@@ -37,9 +37,13 @@ export async function POST(request: Request) {
     if (!ctx || !ctx.academy) {
       return NextResponse.json({ error: 'No autenticado' }, { status: 401 });
     }
+    if (!ctx.permissions.use_ai_assistant) {
+      return NextResponse.json({ error: 'Sin permiso para usar Asistente IA' }, { status: 403 });
+    }
 
     const academy = ctx.academy;
     const supabase = ctx.supabase;
+    const perms = ctx.permissions;
     const todayISO = getTodayLimaISO();
 
     const body = (await request.json()) as { type?: AiActionType; payload?: unknown };
@@ -47,6 +51,23 @@ export async function POST(request: Request) {
 
     if (!type || !body.payload) {
       return NextResponse.json({ error: 'Acción inválida' }, { status: 400 });
+    }
+
+    // Validación estricta de permisos en servidor por tipo de acción
+    if (type === 'register_payment' && !perms.register_payments) {
+      return NextResponse.json({ error: 'No tienes permiso para registrar pagos.' }, { status: 403 });
+    }
+    if (type === 'record_attendance' && !perms.manage_attendance) {
+      return NextResponse.json({ error: 'No tienes permiso para registrar asistencias.' }, { status: 403 });
+    }
+    if (
+      ['create_player', 'update_player', 'record_evaluation', 'create_schedule', 'create_routine'].includes(type) &&
+      !perms.manage_sports
+    ) {
+      return NextResponse.json(
+        { error: 'No tienes permiso para gestionar funcionalidades futbolísticas.' },
+        { status: 403 }
+      );
     }
 
     // 1. REGISTRAR PAGO
@@ -362,7 +383,7 @@ export async function POST(request: Request) {
       if (p.modality && ['group', 'private', 'both'].includes(p.modality)) {
         enrUpdates.modality = p.modality;
       }
-      if (p.weeklyAmount !== undefined && Number(p.weeklyAmount) >= 0) {
+      if (p.weeklyAmount !== undefined && Number(p.weeklyAmount) >= 0 && perms.view_fees) {
         enrUpdates.amount = Number(p.weeklyAmount);
       }
       if (

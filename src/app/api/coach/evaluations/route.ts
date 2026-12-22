@@ -7,6 +7,12 @@ export async function POST(request: Request) {
   try {
     const ctx = await getCoachContextForApi();
     if (!ctx || !ctx.academy) return NextResponse.json({ error: 'No autenticado' }, { status: 401 });
+    if (!ctx.permissions.manage_sports) {
+      return NextResponse.json(
+        { error: 'No tienes permiso para registrar evaluaciones.' },
+        { status: 403 }
+      );
+    }
 
     const body = await request.json();
     const videoUrl = String(body.videoUrl || '').trim() || null;

@@ -5,26 +5,27 @@ import { OnboardingTour } from '@/components/coach/OnboardingTour';
 import { TopInstallBanner } from '@/components/pwa/TopInstallBanner';
 
 export default async function CoachLayout({ children }: { children: React.ReactNode }) {
-  const { academy, account } = await requireCoachAcademy();
-  const trialDaysLeft = getTrialDaysLeft(account);
+  const { academy, account, permissions, billingAccount } = await requireCoachAcademy();
+  const trialDaysLeft = getTrialDaysLeft(billingAccount);
 
   return (
     <div className="min-h-screen bg-slate-50">
       <TopInstallBanner />
       <CoachNav
         academyName={academy.name}
-        coachName={academy.coach_name}
+        coachName={account.full_name}
         isAdmin={isSuperAdmin(account)}
         trialDaysLeft={trialDaysLeft}
+        permissions={permissions}
       />
       <main className="lg:pl-64 pb-24 lg:pb-10">
         <div className="max-w-5xl mx-auto px-4 py-5 sm:px-6 lg:py-8">{children}</div>
       </main>
-      <AiAssistantWidget />
+      {permissions.use_ai_assistant && <AiAssistantWidget />}
       <OnboardingTour
         academyId={academy.id}
         academyName={academy.name}
-        coachName={academy.coach_name}
+        coachName={account.full_name}
       />
     </div>
   );

@@ -27,6 +27,7 @@ import { getAppBaseUrl } from '@/lib/supabase/config';
 import { buildWelcomeWhatsAppUrl } from '@/lib/whatsapp';
 import { formatCategoryLabel, formatPositionLabel } from '@/lib/format';
 import type { Academy, Modality, PlayerCategory, UniformStatus, DominantFoot } from '@/types/database';
+import type { MemberPermissions } from '@/lib/permissions';
 
 export interface EnrichedPlayer {
   id: string;
@@ -67,6 +68,7 @@ export interface ScheduleOption {
 
 interface AlumnosClientProps {
   academy: Academy;
+  permissions: MemberPermissions;
   players: EnrichedPlayer[];
   guardians: GuardianOption[];
   schedules: ScheduleOption[];
@@ -77,6 +79,7 @@ type FilterChip = 'all' | 'nino' | 'adolescente' | 'private' | 'debt';
 
 export function AlumnosClient({
   academy,
+  permissions,
   players,
   guardians,
   schedules,
@@ -239,6 +242,7 @@ export function AlumnosClient({
             {players.length} alumno(s) activo(s) · {guardians.length} familia(s)
           </p>
         </div>
+        {permissions.manage_sports && (
         <div className="flex items-center gap-2">
           <button
             type="button"
@@ -246,7 +250,8 @@ export function AlumnosClient({
             className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold shadow-xs transition"
           >
             <Send className="w-3.5 h-3.5" />
-            Enviar formulario de registro
+            <span className="hidden sm:inline">Enviar formulario de registro</span>
+            <span className="sm:hidden">Enviar registro</span>
           </button>
           <button
             type="button"
@@ -260,6 +265,7 @@ export function AlumnosClient({
             Nuevo Alumno
           </button>
         </div>
+        )}
       </div>
 
       {/* Buscador y Chips */}
@@ -281,7 +287,7 @@ export function AlumnosClient({
               { key: 'nino', label: 'Niños' },
               { key: 'adolescente', label: 'Adolescentes' },
               { key: 'private', label: 'Personalizados' },
-              { key: 'debt', label: 'Con deuda' },
+              ...(permissions.view_debts ? [{ key: 'debt' as const, label: 'Con deuda' }] : []),
             ] as { key: FilterChip; label: string }[]
           ).map((chip) => (
             <button
@@ -331,7 +337,7 @@ export function AlumnosClient({
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <p className="font-bold text-sm text-slate-900 truncate">{p.full_name}</p>
-                      {p.overdue_amount > 0 && (
+                      {permissions.view_debts && p.overdue_amount > 0 && (
                         <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-100 text-red-700">
                           Debe {formatCurrencyPEN(p.overdue_amount)}
                         </span>
@@ -343,11 +349,13 @@ export function AlumnosClient({
                     </p>
                     <p className="text-[11px] text-slate-400 truncate mt-0.5">
                       {p.modality === 'private'
-                        ? '1 a 1'
+                        ? 'Personalizado (1 a 1)'
                         : p.modality === 'both'
                         ? 'Grupal + 1 a 1'
-                        : 'Grupal'}{' '}
-                      · {formatCurrencyPEN(p.weekly_amount)}/sem ({getDayLabel(p.payment_day_of_week, true)})
+                        : 'Grupal'}
+                      {permissions.view_fees
+                        ? ` · ${formatCurrencyPEN(p.weekly_amount)}/sem (${getDayLabel(p.payment_day_of_week, true)})`
+                        : ''}
                       {p.guardian ? ` · Fam. ${p.guardian.full_name}` : ''}
                     </p>
                   </div>
@@ -621,18 +629,20 @@ export function AlumnosClient({
                         <option value="both">Grupal + 1 a 1</option>
                       </select>
                     </div>
-                    <div className="space-y-1">
-                      <label className="text-xs font-semibold text-slate-700">Pack semanal (S/)</label>
-                      <input
-                        type="number"
-                        min="0"
-                        step="1"
-                        required
-                        value={weeklyAmount}
-                        onChange={(e) => setWeeklyAmount(e.target.value)}
-                        className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-bold"
-                      />
-                    </div>
+                    {permissions.view_fees && (
+                      <div className="space-y-1">
+                        <label className="text-xs font-semibold text-slate-700">Pack semanal (S/)</label>
+                        <input
+                          type="number"
+                          min="0"
+                          step="1"
+                          required
+                          value={weeklyAmount}
+                          onChange={(e) => setWeeklyAmount(e.target.value)}
+                          className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-bold"
+                        />
+                      </div>
+                    )}
                     <div className="space-y-1">
                       <label className="text-xs font-semibold text-slate-700">Día de pago</label>
                       <select

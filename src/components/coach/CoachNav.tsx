@@ -13,24 +13,37 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { triggerAkdemyTour } from '@/components/coach/OnboardingTour';
+import { canAccessPaymentsTab, type MemberPermissions } from '@/lib/permissions';
 
 interface CoachNavProps {
   academyName: string;
   coachName: string;
   isAdmin?: boolean;
   trialDaysLeft?: number | null;
+  permissions: MemberPermissions;
 }
 
-const NAV_ITEMS = [
+const ALL_NAV_ITEMS = [
   { href: '/hoy', label: 'Hoy', icon: Sun, tourId: 'nav-hoy' },
   { href: '/alumnos', label: 'Alumnos', icon: Users, tourId: 'nav-alumnos' },
   { href: '/pagos', label: 'Pagos', icon: Wallet, tourId: 'nav-pagos' },
   { href: '/horario', label: 'Horario', icon: CalendarDays, tourId: 'nav-horario' },
 ];
 
-export function CoachNav({ academyName, coachName, isAdmin, trialDaysLeft }: CoachNavProps) {
+export function CoachNav({
+  academyName,
+  coachName,
+  isAdmin,
+  trialDaysLeft,
+  permissions,
+}: CoachNavProps) {
   const pathname = usePathname();
   const router = useRouter();
+
+  const navItems = ALL_NAV_ITEMS.filter((item) => {
+    if (item.href === '/pagos') return canAccessPaymentsTab(permissions);
+    return true;
+  });
 
   async function handleLogout() {
     await fetch('/api/auth/logout', { method: 'POST' });
@@ -72,14 +85,16 @@ export function CoachNav({ academyName, coachName, isAdmin, trialDaysLeft }: Coa
           >
             <HelpCircle className="w-4 h-4" />
           </button>
-          <Link
-            href="/asistencia"
-            data-tour="nav-asistencia"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 text-xs font-semibold border border-emerald-200"
-          >
-            <ClipboardCheck className="w-3.5 h-3.5" />
-            Asistencia
-          </Link>
+          {permissions.manage_attendance && (
+            <Link
+              href="/asistencia"
+              data-tour="nav-asistencia"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 text-xs font-semibold border border-emerald-200"
+            >
+              <ClipboardCheck className="w-3.5 h-3.5" />
+              Asistencia
+            </Link>
+          )}
         </div>
       </header>
 
@@ -98,7 +113,7 @@ export function CoachNav({ academyName, coachName, isAdmin, trialDaysLeft }: Coa
         </div>
 
         <nav className="flex-1 p-3 space-y-1">
-          {NAV_ITEMS.map((item) => {
+          {navItems.map((item) => {
             const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
             const Icon = item.icon;
             return (
@@ -118,20 +133,22 @@ export function CoachNav({ academyName, coachName, isAdmin, trialDaysLeft }: Coa
             );
           })}
 
-          <div className="pt-3 mt-3 border-t border-slate-100">
-            <Link
-              href="/asistencia"
-              data-tour="nav-asistencia"
-              className={`flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-semibold transition ${
-                pathname.startsWith('/asistencia')
-                  ? 'bg-emerald-600 text-white shadow-sm'
-                  : 'bg-emerald-50/70 text-emerald-700 hover:bg-emerald-100/70'
-              }`}
-            >
-              <ClipboardCheck className="w-5 h-5" />
-              Tomar Asistencia
-            </Link>
-          </div>
+          {permissions.manage_attendance && (
+            <div className="pt-3 mt-3 border-t border-slate-100">
+              <Link
+                href="/asistencia"
+                data-tour="nav-asistencia"
+                className={`flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-semibold transition ${
+                  pathname.startsWith('/asistencia')
+                    ? 'bg-emerald-600 text-white shadow-sm'
+                    : 'bg-emerald-50/70 text-emerald-700 hover:bg-emerald-100/70'
+                }`}
+              >
+                <ClipboardCheck className="w-5 h-5" />
+                Tomar Asistencia
+              </Link>
+            </div>
+          )}
         </nav>
 
         <div className="p-3 border-t border-slate-100 space-y-1">
@@ -167,10 +184,14 @@ export function CoachNav({ academyName, coachName, isAdmin, trialDaysLeft }: Coa
         </div>
       </aside>
 
-      {/* Bottom Navigation Móvil (4 pestañas exactas de Etapa 1) */}
+      {/* Bottom Navigation Móvil */}
       <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-slate-200 pb-safe">
-        <div className="grid grid-cols-4 h-16">
-          {NAV_ITEMS.map((item) => {
+        <div
+          className={`grid h-16 ${
+            navItems.length === 3 ? 'grid-cols-3' : 'grid-cols-4'
+          }`}
+        >
+          {navItems.map((item) => {
             const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
             const Icon = item.icon;
             return (

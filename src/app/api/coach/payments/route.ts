@@ -14,6 +14,12 @@ export async function POST(request: Request) {
   try {
     const ctx = await getCoachContextForApi();
     if (!ctx || !ctx.academy) return NextResponse.json({ error: 'No autenticado' }, { status: 401 });
+    if (!ctx.permissions.register_payments) {
+      return NextResponse.json(
+        { error: 'No tienes permiso para registrar cobros.' },
+        { status: 403 }
+      );
+    }
 
     const academyId = ctx.academy.id;
     const formData = await request.formData();

@@ -24,6 +24,8 @@ import {
 import { DAYS_OF_WEEK, formatTimeShort } from '@/lib/dates';
 import { InstallAppButton } from '@/components/pwa/InstallAppButton';
 import { triggerAkdemyTour } from '@/components/coach/OnboardingTour';
+import { TeamManagerSection } from '@/components/coach/TeamManagerSection';
+import { canManageTeam, type MemberPermissions } from '@/lib/permissions';
 import type { Academy, RoutineCategory, RoutineRecord, RoutineVisibility } from '@/types/database';
 
 interface ScheduleWithPlayers {
@@ -39,6 +41,7 @@ interface ScheduleWithPlayers {
 
 interface HorarioClientProps {
   academy: Academy;
+  permissions: MemberPermissions;
   schedules: ScheduleWithPlayers[];
   routines: RoutineRecord[];
   players: { id: string; full_name: string; category: string }[];
@@ -54,8 +57,15 @@ const ROUTINE_CATEGORY_LABELS: Record<RoutineCategory, string> = {
   otro: 'Otro',
 };
 
-export function HorarioClient({ academy, schedules, routines, players }: HorarioClientProps) {
+export function HorarioClient({
+  academy,
+  permissions,
+  schedules,
+  routines,
+  players,
+}: HorarioClientProps) {
   const router = useRouter();
+  const isManager = canManageTeam(permissions);
   const [section, setSection] = useState<'horario' | 'rutinas' | 'academia'>('horario');
 
   // Modal nueva rutina
@@ -500,6 +510,8 @@ export function HorarioClient({ academy, schedules, routines, players }: Horario
         <div className="space-y-4">
           <InstallAppButton />
 
+          {isManager && <TeamManagerSection academyName={academy.name} />}
+
           <div className="bg-white rounded-3xl border border-slate-200 p-4 flex items-center justify-between gap-3">
             <div>
               <p className="text-sm font-bold text-slate-900">Guía interactiva (Tour)</p>
@@ -516,6 +528,7 @@ export function HorarioClient({ academy, schedules, routines, players }: Horario
             </button>
           </div>
 
+          {isManager && (
           <form
             onSubmit={handleSaveProfile}
             className="bg-white rounded-3xl border border-slate-200 p-5 space-y-4"
@@ -608,8 +621,10 @@ export function HorarioClient({ academy, schedules, routines, players }: Horario
               {savingProfile ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Guardar cambios'}
             </button>
           </form>
+          )}
 
           {/* Datos piloto de ejemplo */}
+          {isManager && (
           <div className="bg-violet-50 border border-violet-200 rounded-3xl p-5 space-y-2.5">
             <h3 className="text-sm font-bold text-violet-900 flex items-center gap-1.5">
               <Sparkles className="w-4 h-4 text-violet-600" />
@@ -632,6 +647,7 @@ export function HorarioClient({ academy, schedules, routines, players }: Horario
               {seeding ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Cargar alumnos de prueba'}
             </button>
           </div>
+          )}
 
           <button
             type="button"

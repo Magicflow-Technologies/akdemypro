@@ -9,6 +9,9 @@ export async function POST(request: Request) {
     if (!ctx || !ctx.academy) {
       return NextResponse.json({ error: 'No autenticado' }, { status: 401 });
     }
+    if (!ctx.permissions.manage_sports) {
+      return NextResponse.json({ error: 'No tienes permiso para gestionar rutinas.' }, { status: 403 });
+    }
 
     const body = await request.json();
     const title = capitalizeFirst(body.title);
@@ -54,6 +57,9 @@ export async function PATCH(request: Request) {
     if (!ctx || !ctx.academy) {
       return NextResponse.json({ error: 'No autenticado' }, { status: 401 });
     }
+    if (!ctx.permissions.manage_sports) {
+      return NextResponse.json({ error: 'No tienes permiso para gestionar rutinas.' }, { status: 403 });
+    }
 
     const body = await request.json();
     const id = String(body.id || '').trim();
@@ -92,6 +98,9 @@ export async function DELETE(request: Request) {
     const ctx = await getCoachContextForApi();
     if (!ctx || !ctx.academy) {
       return NextResponse.json({ error: 'No autenticado' }, { status: 401 });
+    }
+    if (!ctx.permissions.manage_sports) {
+      return NextResponse.json({ error: 'No tienes permiso para gestionar rutinas.' }, { status: 403 });
     }
 
     const { searchParams } = new URL(request.url);

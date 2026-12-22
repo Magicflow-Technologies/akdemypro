@@ -12,6 +12,9 @@ export async function PATCH(
     if (!ctx || !ctx.academy) {
       return NextResponse.json({ error: 'No autenticado' }, { status: 401 });
     }
+    if (!ctx.permissions.manage_sports) {
+      return NextResponse.json({ error: 'No tienes permiso para editar jugadores.' }, { status: 403 });
+    }
 
     const { id } = await context.params;
     const body = await request.json();
@@ -55,8 +58,16 @@ export async function PATCH(
     if (body.enrollment_id && (body.modality || body.amount !== undefined || body.payment_day_of_week)) {
       const enrUpdates: Record<string, unknown> = {};
       if (body.modality) enrUpdates.modality = body.modality;
-      if (body.amount !== undefined) enrUpdates.amount = Number(body.amount);
-      if (body.payment_day_of_week) enrUpdates.payment_day_of_week = Number(body.payment_day_of_week);
+      if (body.amount !== undefined && ctx.permissions.view_fees) {
+        enrUpdates.amount = Number(body.amount);
+      }
+      if (body.payment_day_of_week && (ctx.permissions.view_fees || ctx.permissions.view_debts)) {
+        enrUpdates.payment_day_of_week = Number(body.payment_day_of_week);
+      }
+      if (Object.keys(enrUpdates).length === 0) {
+        invalidateAcademySnapshot(ctx.academy.id);
+        return NextResponse.json({ ok: true });
+      }
 
       const { error: eErr } = await ctx.supabase
         .from('enrollments')

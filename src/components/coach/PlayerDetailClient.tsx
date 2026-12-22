@@ -41,6 +41,10 @@ import {
 import { ProgressRadarChart } from '@/components/coach/ProgressRadarChart';
 import { RegisterPaymentModal, type ChargeToPay } from '@/components/coach/RegisterPaymentModal';
 import { EvaluationModal } from '@/components/coach/EvaluationModal';
+import {
+  canAccessPaymentsTab,
+  type MemberPermissions,
+} from '@/lib/permissions';
 import type {
   Academy,
   Player,
@@ -57,6 +61,7 @@ import type {
 
 interface PlayerDetailClientProps {
   academy: Academy;
+  permissions: MemberPermissions;
   player: Player;
   guardian: Guardian | null;
   enrollment: Enrollment | null;
@@ -92,6 +97,7 @@ const UNIFORM_LABELS: Record<UniformStatus, string> = {
 
 export function PlayerDetailClient({
   academy,
+  permissions,
   player,
   guardian,
   enrollment,
@@ -101,6 +107,7 @@ export function PlayerDetailClient({
   evaluations,
   schedules,
 }: PlayerDetailClientProps) {
+  const showPaymentsTab = canAccessPaymentsTab(permissions);
   const router = useRouter();
   const [tab, setTab] = useState<SubTab>('resumen');
   const [payingCharge, setPayingCharge] = useState<ChargeToPay | null>(null);
@@ -227,26 +234,48 @@ export function PlayerDetailClient({
       </div>
 
       {/* Sub-pestañas */}
-      <div className="grid grid-cols-4 bg-white p-1 rounded-2xl border border-slate-200">
+      <div
+        className={`grid bg-white p-1 rounded-2xl border border-slate-200 ${
+          (
+            [
+              { key: 'resumen', show: true },
+              { key: 'asistencia', show: permissions.manage_attendance },
+              { key: 'pagos', show: showPaymentsTab },
+              { key: 'progreso', show: true },
+            ].filter((x) => x.show).length === 2
+              ? 'grid-cols-2'
+              : [
+                  { key: 'resumen', show: true },
+                  { key: 'asistencia', show: permissions.manage_attendance },
+                  { key: 'pagos', show: showPaymentsTab },
+                  { key: 'progreso', show: true },
+                ].filter((x) => x.show).length === 3
+              ? 'grid-cols-3'
+              : 'grid-cols-4'
+          )
+        }`}
+      >
         {(
           [
-            { key: 'resumen', label: 'Resumen' },
-            { key: 'asistencia', label: 'Asistencia' },
-            { key: 'pagos', label: 'Pagos' },
-            { key: 'progreso', label: 'Progreso' },
-          ] as { key: SubTab; label: string }[]
-        ).map((t) => (
-          <button
-            key={t.key}
-            type="button"
-            onClick={() => setTab(t.key)}
-            className={`py-2.5 text-xs font-bold rounded-xl transition ${
-              tab === t.key ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-500'
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
+            { key: 'resumen', label: 'Resumen', show: true },
+            { key: 'asistencia', label: 'Asistencia', show: permissions.manage_attendance },
+            { key: 'pagos', label: 'Pagos', show: showPaymentsTab },
+            { key: 'progreso', label: 'Progreso', show: true },
+          ] as { key: SubTab; label: string; show: boolean }[]
+        )
+          .filter((t) => t.show)
+          .map((t) => (
+            <button
+              key={t.key}
+              type="button"
+              onClick={() => setTab(t.key)}
+              className={`py-2.5 text-[11px] sm:text-xs font-bold rounded-xl transition ${
+                tab === t.key ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-500'
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
       </div>
 
       {/* TAB 1: RESUMEN */}
@@ -314,17 +343,21 @@ export function PlayerDetailClient({
               <p className="text-xs font-bold uppercase text-slate-400">Plan Semanal</p>
               {enrollment ? (
                 <>
-                  <p className="text-2xl font-extrabold text-slate-900">
-                    {formatCurrencyPEN(enrollment.amount)}
-                    <span className="text-xs font-medium text-slate-400"> / semana</span>
-                  </p>
+                  {permissions.view_fees && (
+                    <p className="text-2xl font-extrabold text-slate-900">
+                      {formatCurrencyPEN(enrollment.amount)}
+                      <span className="text-xs font-medium text-slate-400"> / semana</span>
+                    </p>
+                  )}
                   <p className="text-xs text-slate-600">
                     Modalidad: <strong>{formatModalityLabel(enrollment.modality)}</strong>
                   </p>
-                  <p className="text-xs text-slate-600">
-                    Día de pago acordado:{' '}
-                    <strong>{getDayLabel(enrollment.payment_day_of_week)}</strong>
-                  </p>
+                  {(permissions.view_fees || permissions.view_debts) && (
+                    <p className="text-xs text-slate-600">
+                      Día de pago acordado:{' '}
+                      <strong>{getDayLabel(enrollment.payment_day_of_week)}</strong>
+                    </p>
+                  )}
                 </>
               ) : (
                 <p className="text-sm text-slate-500">Sin plan activo</p>
@@ -817,16 +850,18 @@ export function PlayerDetailClient({
                       <option value="both">Ambos</option>
                     </select>
                   </div>
-                  <div className="space-y-1">
-                    <label className="text-xs font-semibold text-slate-700">Pack (S/)</label>
-                    <input
-                      type="number"
-                      min="0"
-                      value={editAmount}
-                      onChange={(e) => setEditAmount(e.target.value)}
-                      className="w-full px-2.5 py-2 rounded-xl border border-slate-200 text-xs font-bold"
-                    />
-                  </div>
+                  {permissions.view_fees && (
+                    <div className="space-y-1">
+                      <label className="text-xs font-semibold text-slate-700">Pack (S/)</label>
+                      <input
+                        type="number"
+                        min="0"
+                        value={editAmount}
+                        onChange={(e) => setEditAmount(e.target.value)}
+                        className="w-full px-2.5 py-2 rounded-xl border border-slate-200 text-xs font-bold"
+                      />
+                    </div>
+                  )}
                   <div className="space-y-1">
                     <label className="text-xs font-semibold text-slate-700">Día pago</label>
                     <select
