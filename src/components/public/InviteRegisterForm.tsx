@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Mail, Lock, User, Loader2, ArrowRight, Sparkles } from 'lucide-react';
+import { Mail, Lock, User, Building2, Loader2, ArrowRight, Sparkles } from 'lucide-react';
 
 interface InviteRegisterFormProps {
   token: string;
@@ -18,6 +18,7 @@ export function InviteRegisterForm({
   planStatus,
 }: InviteRegisterFormProps) {
   const router = useRouter();
+  const [academyName, setAcademyName] = useState('');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -35,6 +36,7 @@ export function InviteRegisterForm({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           inviteToken: token,
+          academyName: academyName.trim(),
           fullName: fullName.trim(),
           email: email.trim(),
           password,
@@ -44,7 +46,7 @@ export function InviteRegisterForm({
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'No se pudo crear tu cuenta');
 
-      router.push('/onboarding');
+      router.push('/hoy');
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error creando cuenta');
@@ -78,8 +80,25 @@ export function InviteRegisterForm({
           className="bg-white rounded-3xl shadow-2xl p-6 sm:p-8 space-y-4"
         >
           <p className="text-xs text-slate-500 text-center">
-            Enlace exclusivo de <strong>un solo uso</strong>. Crea tu correo y contraseña para comenzar.
+            Enlace exclusivo de <strong>un solo uso</strong>. Registra tu academia y tus datos de acceso para comenzar.
           </p>
+
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+              Nombre de tu Academia *
+            </label>
+            <div className="relative">
+              <Building2 className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                required
+                minLength={2}
+                value={academyName}
+                onChange={(e) => setAcademyName(e.target.value)}
+                placeholder="Ej. Academia Fútbol Total"
+                className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+            </div>
+          </div>
 
           <div className="space-y-1.5">
             <label className="text-xs font-semibold uppercase tracking-wide text-slate-600">

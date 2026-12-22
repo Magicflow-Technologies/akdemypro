@@ -2,20 +2,23 @@ import { NextResponse } from 'next/server';
 import { createAdminSupabaseClient } from '@/lib/supabase/server';
 import { hashPassword } from '@/lib/password';
 import { COACH_COOKIE_NAME, signCoachSession } from '@/lib/coach-session';
+import { capitalizeFirst, formatPersonName } from '@/lib/format';
 
 export async function POST(request: Request) {
   try {
     const body = (await request.json()) as {
       inviteToken?: string;
+      academyName?: string;
       email?: string;
       password?: string;
       fullName?: string;
     };
 
     const inviteToken = (body.inviteToken || '').trim();
+    const academyName = capitalizeFirst(body.academyName);
     const email = (body.email || '').trim().toLowerCase();
     const password = body.password || '';
-    const fullName = (body.fullName || '').trim() || email.split('@')[0] || 'Entrenador';
+    const fullName = formatPersonName(body.fullName) || email.split('@')[0] || 'Entrenador';
 
     if (!inviteToken) {
       return NextResponse.json(
@@ -24,6 +27,13 @@ export async function POST(request: Request) {
             'El registro solo está habilitado mediante enlace de invitación. Solicita tu prueba gratis por WhatsApp.',
         },
         { status: 403 }
+      );
+    }
+
+    if (!academyName || academyName.length < 2) {
+      return NextResponse.json(
+        { error: 'El nombre de tu academia es obligatorio (mínimo 2 caracteres).' },
+        { status: 400 }
       );
     }
 
@@ -102,6 +112,49 @@ export async function POST(request: Request) {
         { status: 500 }
       );
     }
+
+    // 3B. Crear obligatoriamente su academia asociada desde el registro
+    const { data: createdAcademy, error: acErr } = await admin
+      .from('academies')
+      .insert({
+        owner_id: created.id,
+        name: academyName,
+        coach_name: fullName,
+        default_weekly_fee: 50,
+        default_uniform_fee: 80,
+      })
+      .select('id')
+      .single();
+
+    if (acErr || !createdAcademy) {
+      // Revertir usuario si falló crear la academia para no dejar cuentas huérfanas
+      await admin.from('users').delete().eq('id', created.id);
+      return NextResponse.json(
+        { error: acErr?.message || 'No se pudo crear la academia asociada' },
+        { status: 500 }
+      );
+    }
+
+    // Registrar también al dueño en academy_members (si ya existe la tabla 007)
+    await admin
+      .from('academy_members')
+      .upsert(
+        {
+          academy_id: createdAcademy.id,
+          user_id: created.id,
+          member_role: 'owner',
+          full_control: true,
+          view_revenue: true,
+          view_fees: true,
+          view_debts: true,
+          register_payments: true,
+          manage_attendance: true,
+          manage_sports: true,
+          use_ai_assistant: true,
+          active: true,
+        },
+        { onConflict: 'academy_id,user_id', ignoreDuplicates: true }
+      );
 
     // 4. Quemar el link de invitación (un solo uso, atómico)
     await admin
