@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic';
 export default async function AdminPage() {
   const { supabase, account } = await requireAdminUser();
 
-  const [invitesRes, usersRes, academiesRes, playersRes] = await Promise.all([
+  const [invitesRes, usersRes, academiesRes, playersRes, membersRes] = await Promise.all([
     supabase
       .from('invite_links')
       .select('*')
@@ -22,11 +22,30 @@ export default async function AdminPage() {
       .order('created_at', { ascending: false }),
     supabase.from('academies').select('id, owner_id, name, coach_name, whatsapp_phone'),
     supabase.from('players').select('academy_id').eq('active', true),
+    supabase
+      .from('academy_members')
+      .select('academy_id, user_id, member_role, active')
+      .eq('active', true),
   ]);
 
   const academyByOwner = new Map(
     (academiesRes.data || []).map((a) => [a.owner_id, a])
   );
+  const academyById = new Map(
+    (academiesRes.data || []).map((a) => [a.id, a])
+  );
+  const staffMembershipByUser = new Map<string, { academy_id: string; member_role: string }>();
+  if (!membersRes.error) {
+    for (const m of membersRes.data || []) {
+      if (!staffMembershipByUser.has(m.user_id)) {
+        staffMembershipByUser.set(m.user_id, {
+          academy_id: m.academy_id,
+          member_role: m.member_role,
+        });
+      }
+    }
+  }
+
   const playerCountByAcademy = new Map<string, number>();
   for (const p of playersRes.data || []) {
     playerCountByAcademy.set(p.academy_id, (playerCountByAcademy.get(p.academy_id) || 0) + 1);
@@ -47,7 +66,16 @@ export default async function AdminPage() {
   }));
 
   const users: AdminUserRow[] = (usersRes.data || []).map((u) => {
-    const ac = academyByOwner.get(u.id);
+    const ownedAcademy = academyByOwner.get(u.id);
+    const membership = !ownedAcademy ? staffMembershipByUser.get(u.id) : null;
+    const memberAcademy = membership ? academyById.get(membership.academy_id) : null;
+    const ac = ownedAcademy || memberAcademy || null;
+    const memberRole: 'owner' | 'staff' | null = ownedAcademy
+      ? 'owner'
+      : memberAcademy
+        ? 'staff'
+        : null;
+
     return {
       id: u.id,
       email: u.email,
@@ -59,7 +87,8 @@ export default async function AdminPage() {
       created_at: u.created_at,
       academy_name: ac?.name || null,
       whatsapp_phone: ac?.whatsapp_phone || null,
-      player_count: ac ? playerCountByAcademy.get(ac.id) || 0 : 0,
+      player_count: ownedAcademy ? playerCountByAcademy.get(ownedAcademy.id) || 0 : 0,
+      member_role: memberRole,
     };
   });
 
@@ -68,6 +97,7 @@ export default async function AdminPage() {
       adminName={account.full_name}
       invites={invites}
       users={users}
+      totalActivePlayers={(playersRes.data || []).length}
     />
   );
 }

@@ -46,18 +46,21 @@ export interface AdminUserRow {
   academy_name: string | null;
   whatsapp_phone: string | null;
   player_count: number;
+  member_role: 'owner' | 'staff' | null;
 }
 
 interface AdminDashboardClientProps {
   adminName: string;
   invites: AdminInviteRow[];
   users: AdminUserRow[];
+  totalActivePlayers: number;
 }
 
 export function AdminDashboardClient({
   adminName,
   invites,
   users,
+  totalActivePlayers,
 }: AdminDashboardClientProps) {
   const router = useRouter();
   const [label, setLabel] = useState('');
@@ -75,7 +78,8 @@ export function AdminDashboardClient({
   const availableInvites = invites.filter(
     (i) => !i.used_at && new Date(i.expires_at).getTime() > nowMs
   );
-  const coachUsers = users.filter((u) => u.role !== 'admin');
+  const coachUsers = users.filter((u) => u.role !== 'admin' && u.member_role !== 'staff');
+  const staffUsers = users.filter((u) => u.member_role === 'staff');
   const activeTrials = coachUsers.filter(
     (u) =>
       u.plan_status === 'trial' &&
@@ -172,8 +176,15 @@ export function AdminDashboardClient({
         {/* KPIs */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <div className="bg-white rounded-2xl border border-slate-200 p-4">
-            <p className="text-xs font-semibold text-slate-500">Entrenadores</p>
-            <p className="text-2xl font-extrabold text-slate-900 mt-1">{coachUsers.length}</p>
+            <p className="text-xs font-semibold text-slate-500">Academias / Dueños</p>
+            <p className="text-2xl font-extrabold text-slate-900 mt-1">
+              {coachUsers.length}
+              {staffUsers.length > 0 && (
+                <span className="text-xs font-bold text-slate-400 ml-1.5">
+                  +{staffUsers.length} prof.
+                </span>
+              )}
+            </p>
           </div>
           <div className="bg-white rounded-2xl border border-slate-200 p-4">
             <p className="text-xs font-semibold text-slate-500">En prueba activa</p>
@@ -186,7 +197,7 @@ export function AdminDashboardClient({
           <div className="bg-white rounded-2xl border border-slate-200 p-4">
             <p className="text-xs font-semibold text-slate-500">Total jugadores</p>
             <p className="text-2xl font-extrabold text-slate-900 mt-1">
-              {users.reduce((s, u) => s + u.player_count, 0)}
+              {totalActivePlayers}
             </p>
           </div>
         </div>
@@ -383,9 +394,11 @@ export function AdminDashboardClient({
 
           <div className="divide-y divide-slate-100">
             {users.map((u) => {
+              const isStaff = u.member_role === 'staff';
               const left = daysLeft(u.trial_ends_at);
               const isExpired =
                 u.role !== 'admin' &&
+                !isStaff &&
                 u.plan_status !== 'founder' &&
                 left !== null &&
                 left <= 0;
@@ -403,17 +416,22 @@ export function AdminDashboardClient({
                           ADMIN
                         </span>
                       )}
-                      {u.plan_status === 'founder' && (
+                      {isStaff && (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-800">
+                          Profesor · {u.academy_name || 'Equipo'}
+                        </span>
+                      )}
+                      {!isStaff && u.plan_status === 'founder' && (
                         <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-violet-100 text-violet-700">
                           Fundador
                         </span>
                       )}
-                      {u.plan_status === 'pro' && !isExpired && (
+                      {!isStaff && u.plan_status === 'pro' && !isExpired && (
                         <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">
                           Pro · {left !== null ? `${left}d` : 'Activo'}
                         </span>
                       )}
-                      {u.plan_status === 'trial' && !isExpired && (
+                      {!isStaff && u.plan_status === 'trial' && !isExpired && (
                         <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-700">
                           Prueba · quedan {left ?? 0}d
                         </span>
@@ -431,15 +449,49 @@ export function AdminDashboardClient({
                     </div>
                     <p className="text-xs text-slate-500 mt-0.5">
                       {u.email}
-                      {u.academy_name ? ` · ${u.academy_name}` : ' · Sin academia aún'} ·{' '}
-                      <strong>{u.player_count} alumnos</strong>
-                      {u.trial_ends_at && u.plan_status !== 'founder' && u.role !== 'admin'
-                        ? ` · Vence: ${formatFullDate(u.trial_ends_at)}`
-                        : ''}
+                      {isStaff ? (
+                        <>
+                          {' '}
+                          · Profesor contratado en{' '}
+                          <strong className="text-slate-700">{u.academy_name}</strong>
+                        </>
+                      ) : (
+                        <>
+                          {u.academy_name ? ` · ${u.academy_name}` : ' · Sin academia aún'} ·{' '}
+                          <strong>{u.player_count} alumnos</strong>
+                          {u.trial_ends_at && u.plan_status !== 'founder' && u.role !== 'admin'
+                            ? ` · Vence: ${formatFullDate(u.trial_ends_at)}`
+                            : ''}
+                        </>
+                      )}
                     </p>
                   </div>
 
-                  {u.role !== 'admin' && (
+                  {u.role !== 'admin' && isStaff && (
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-[11px] font-semibold px-3 py-1.5 rounded-xl bg-slate-100 text-slate-600">
+                        Hereda plan del dueño
+                      </span>
+                      <button
+                        type="button"
+                        disabled={busyUserId === u.id}
+                        onClick={() =>
+                          handleUpdateUser(u.id, {
+                            planStatus: u.plan_status === 'suspended' ? 'founder' : 'suspended',
+                          })
+                        }
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
+                          u.plan_status === 'suspended'
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : 'bg-white text-slate-500 border-slate-200 hover:text-red-600 hover:border-red-200'
+                        }`}
+                      >
+                        {u.plan_status === 'suspended' ? 'Reactivar' : 'Suspender'}
+                      </button>
+                    </div>
+                  )}
+
+                  {u.role !== 'admin' && !isStaff && (
                     <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                       <button
                         type="button"

@@ -234,7 +234,7 @@ export async function getCoachContextForApi(): Promise<{
 
   const access = await fetchAcademyAccessForUser(session.userId);
   const billingAccount = access?.ownerAccount || account;
-  if (isAccountAccessBlocked(billingAccount)) return null;
+  if (account.plan_status === 'suspended' || isAccountAccessBlocked(billingAccount)) return null;
 
   return {
     supabase: createAdminSupabaseClient(),
@@ -275,7 +275,7 @@ export async function requireCoachAcademy(): Promise<{
 
   // Heredar vigencia del plan de 30 días / suscripción del dueño de la academia
   const billingAccount = access.ownerAccount || account;
-  if (isAccountAccessBlocked(billingAccount)) {
+  if (account.plan_status === 'suspended' || isAccountAccessBlocked(billingAccount)) {
     redirect('/suscripcion-vencida');
   }
 
