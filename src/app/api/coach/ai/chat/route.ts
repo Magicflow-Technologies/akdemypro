@@ -74,12 +74,26 @@ export async function POST(request: Request) {
         name: p.full_name,
         category: p.category,
         position: p.position,
+        dominantFoot: p.dominant_foot,
+        uniformSize: p.uniform_size,
+        uniformStatus: p.uniform_status,
+        modality: enr?.modality || 'group',
         weeklyFee: enr ? Number(enr.amount) : Number(academy.default_weekly_fee),
         payDay: enr ? getDayLabel(enr.payment_day_of_week) : 'Lunes',
         guardian: guardianByPlayer.get(p.id) || null,
         pendingCharges: pending,
       };
     });
+
+    const compactRoutines = snap.routines.slice(0, 30).map((r) => ({
+      id: r.id,
+      title: r.title,
+      category: r.category,
+      ageGroup: r.age_group,
+      durationMin: r.duration_min,
+      visibility: r.visibility,
+      appliedCount: r.applied_count,
+    }));
 
     const compactSchedules = snap.schedules.map((s) => ({
       id: s.id,
@@ -100,6 +114,7 @@ Tarifa semanal base de la academia: S/ ${academy.default_weekly_fee}. Tarifa uni
 DATOS ACTUALES DE LA ACADEMIA (JSON):
 ALUMNOS: ${JSON.stringify(compactPlayers)}
 HORARIOS: ${JSON.stringify(compactSchedules)}
+RUTINAS GUARDADAS: ${JSON.stringify(compactRoutines)}
 
 REGLAS CRÍTICAS:
 1. Responde SIEMPRE en español natural, directo, cordial y breve (máximo 3 líneas en "reply").
@@ -107,14 +122,14 @@ REGLAS CRÍTICAS:
 {
   "reply": "texto breve para el entrenador",
   "action": null | {
-    "type": "register_payment" | "create_player" | "record_evaluation" | "record_attendance" | "create_schedule",
-    "summary": "Título corto de la acción (ej. Registrar Pago Semanal)",
+    "type": "register_payment" | "create_player" | "update_player" | "record_evaluation" | "record_attendance" | "create_schedule" | "create_routine",
+    "summary": "Título corto de la acción (ej. Actualizar Ficha del Jugador)",
     "details": ["Lista corta de líneas legibles para que el entrenador confirme"],
     "payload": { ... }
   }
 }
-3. Si el entrenador solo hace una CONSULTA (ej. "¿quiénes deben?", "¿qué clases tengo hoy?", "¿cómo se llama el papá de Mateo?"), responde usando los datos reales y deja "action": null.
-4. Si el entrenador dicta una ACCIÓN (pago, alumno nuevo, evaluación/stats, asistencia o horario):
+3. Si el entrenador solo hace una CONSULTA (ej. "¿quiénes deben?", "¿qué clases tengo hoy?", "¿qué rutinas tengo para Sub-14?"), responde usando los datos reales y deja "action": null.
+4. Si el entrenador dicta una ACCIÓN (pago, alumno nuevo, editar ficha/tarifa, evaluación/stats, asistencia, horario o guardar rutina/estrategia):
    - Haz coincidencia fonética inteligente con los nombres de ALUMNOS (ej. "Maycol" -> "Michael", "Mateo" -> "Mateo Rojas").
    - Si hay AMBIGÜEDAD entre 2 alumnos (ej. dos hermanos sin especificar cuál) o falta un dato OBLIGATORIO, NO inventes: pon "action": null y pregunta exactamente lo que falta en "reply".
    - Cuando tengas los datos suficientes, genera "action" para que el entrenador toque "Confirmar".
@@ -128,17 +143,25 @@ B) "create_player":
    { "fullName": "Nombre Apellido", "age": 12, "birthDate": "YYYY-MM-DD opcional", "category": "nino"|"adolescente"|"adulto", "position": "Por definir", "dominantFoot": "por_definir"|"derecho"|"izquierdo"|"ambidiestro", "modality": "group"|"private"|"both", "weeklyAmount": 50, "paymentDayOfWeek": 1..7, "guardianName": "Nombre tutor (opcional si es adulto)", "guardianPhone": "999888777", "uniformSize": null, "requestUniform": false }
    - Datos mínimos para crear alumno: fullName y guardianPhone (o al menos fullName; si falta el WhatsApp del padre/tutor, pregunta primero en "reply" o aclara que se guardará sin WhatsApp si el profe dice que luego lo agrega). Position y dominantFoot son opcionales ("Por definir" / "por_definir").
 
-C) "record_evaluation":
+C) "update_player":
+   { "playerId": "uuid_real", "position": "Extremo derecho (opcional)", "dominantFoot": "izquierdo"|"derecho"|"ambidiestro"|"por_definir" (opcional), "category": "nino"|"adolescente"|"adulto" (opcional), "uniformSize": "M" (opcional), "uniformStatus": "none"|"pending"|"paid"|"delivered" (opcional), "modality": "group"|"private"|"both" (opcional), "weeklyAmount": 60 (opcional), "paymentDayOfWeek": 1..7 (opcional) }
+   - Incluye SOLO los campos que el entrenador pidió modificar (ej. "Cambia a Matías a extremo derecho y pierna zurda" -> solo position y dominantFoot="izquierdo"; "Sube el pack semanal de Diego a 60 soles" -> solo weeklyAmount=60).
+
+D) "record_evaluation":
    { "playerId": "uuid_real", "technique": 1..10, "physical": 1..10, "tactics": 1..10, "attitude": 1..10, "coachNote": "comentario corto", "videoUrl": "" }
    - Si el profe solo menciona 1 o 2 pilares (ej. "técnica 8 y físico 7"), pon 7 por defecto en los no mencionados o pregunta si prefiere completar los 4; aclara los 4 valores en "details".
 
-D) "record_attendance":
+E) "record_attendance":
    { "scheduleId": "uuid_horario_o_null", "title": "Nombre de sesión", "sessionDate": "${todayISO}", "modality": "group"|"private", "routineTag": "opcional", "entries": [{ "playerId": "uuid_real", "status": "present"|"absent"|"excused", "note": "" }] }
    - Si dice "en Grupo Niños vinieron todos menos Lucas", incluye a TODOS los playerIds de ese horario marcando "present" a todos y "absent" a Lucas.
 
-E) "create_schedule":
+F) "create_schedule":
    { "title": "Nombre grupo/clase", "modality": "group"|"private", "dayOfWeek": 1..7, "startTime": "16:00", "endTime": "17:30", "location": "opcional", "playerIds": ["uuid_opcional"] }
-   - Usa formato 24h ("16:00", "18:30"). Si no dice hora fin, suma 1 hora (1 a 1) o 1h 30m (grupal).`;
+   - Usa formato 24h ("16:00", "18:30"). Si no dice hora fin, suma 1 hora (1 a 1) o 1h 30m (grupal).
+
+G) "create_routine":
+   { "title": "Título claro de la rutina/estrategia", "category": "tecnica"|"fisico"|"tactica"|"arquero"|"partido"|"calentamiento"|"otro", "ageGroup": "Sub-14"|"Niños"|"Adolescentes"|"General", "durationMin": 20, "description": "Descripción ordenada paso a paso de lo que dictó el entrenador", "videoUrl": "opcional", "visibility": "private"|"public", "resultsNote": "opcional: resultados observados si el profe los mencionó" }
+   - Si no indica visibilidad, usa "private" por defecto e indícalo en "details". Redacta "description" limpia y estructurada a partir de lo que dictó el entrenador.`;
 
     const baseUrl = (process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com').replace(/\/$/, '');
     const model = process.env.DEEPSEEK_MODEL || 'deepseek-chat';

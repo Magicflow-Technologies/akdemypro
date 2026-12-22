@@ -44,16 +44,16 @@ type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
 
 const QUICK_PROMPTS = [
   '¿Quiénes me deben esta semana?',
-  '¿Qué clases tengo hoy?',
+  'Cambia a Mateo a extremo y pierna zurda',
+  'Guarda esta rutina de definición Sub-14: control orientado y remate cruzado, 20 min, privada',
   'Registra que Mateo pagó S/ 50 por Yape',
-  'Agrega horario de Grupo Niños los miércoles de 4pm a 5:30pm',
 ];
 
 const WELCOME_MSG: AiChatMessage = {
   id: 'welcome',
   role: 'assistant',
   content:
-    '¡Hola profe! Pulsa el micrófono para dictar (podrás revisar el texto antes de enviar) o escribe lo que necesites: registrar pagos, alumnos nuevos, stats, asistencia o horarios.',
+    '¡Hola profe! Pulsa el micrófono para dictar (podrás revisar el texto antes de enviar) o escribe: pagos, alumnos nuevos, editar fichas/precios, stats, asistencia, horarios o guardar rutinas.',
 };
 
 export function AiAssistantWidget() {

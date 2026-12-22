@@ -8,6 +8,7 @@ import type {
   PaymentRecord,
   Player,
   Enrollment,
+  RoutineRecord,
 } from '@/types/database';
 
 export interface SnapshotSchedule {
@@ -42,6 +43,7 @@ export interface AcademySnapshot {
   charges: PaymentCharge[];
   payments: PaymentRecord[];
   evaluations: EvaluationRecord[];
+  routines: RoutineRecord[];
 }
 
 const SNAPSHOT_FRESH_MS = 60_000; // 60s fresco
@@ -73,6 +75,7 @@ function fetchAndStoreSnapshot(academyId: string): Promise<AcademySnapshot> {
       chargesRes,
       paymentsRes,
       evalsRes,
+      routinesRes,
     ] = await Promise.all([
       supabase
         .from('players')
@@ -123,6 +126,12 @@ function fetchAndStoreSnapshot(academyId: string): Promise<AcademySnapshot> {
         .order('evaluated_at', { ascending: false })
         .order('created_at', { ascending: false })
         .limit(150),
+      supabase
+        .from('routines')
+        .select('*')
+        .eq('academy_id', academyId)
+        .order('created_at', { ascending: false })
+        .limit(100),
     ]);
 
     const guardianIds = (guardiansRes.data || []).map((g) => g.id);
@@ -174,6 +183,7 @@ function fetchAndStoreSnapshot(academyId: string): Promise<AcademySnapshot> {
       charges: (chargesRes.data as PaymentCharge[]) || [],
       payments: (paymentsRes.data as PaymentRecord[]) || [],
       evaluations: (evalsRes.data as EvaluationRecord[]) || [],
+      routines: (routinesRes.error ? [] : (routinesRes.data as RoutineRecord[])) || [],
     };
 
     const now = Date.now();

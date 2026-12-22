@@ -5,10 +5,12 @@ import { getCurrentWeekWindow, getIsoDayOfWeek, getTodayLimaISO } from '@/lib/da
 import type {
   AiActionType,
   AiCreatePlayerPayload,
+  AiCreateRoutinePayload,
   AiCreateSchedulePayload,
   AiRecordAttendancePayload,
   AiRecordEvaluationPayload,
   AiRegisterPaymentPayload,
+  AiUpdatePlayerPayload,
 } from '@/types/ai';
 
 function clampScore(v: unknown, fallback = 7): number {
@@ -283,6 +285,107 @@ export async function POST(request: Request) {
       });
     }
 
+    // 2B. EDITAR FICHA / PLAN DE UN ALUMNO EXISTENTE
+    if (type === 'update_player') {
+      const p = body.payload as AiUpdatePlayerPayload;
+      if (!p.playerId) return NextResponse.json({ error: 'Falta playerId' }, { status: 400 });
+
+      const { data: existingPlayer } = await supabase
+        .from('players')
+        .select('id, full_name')
+        .eq('id', p.playerId)
+        .eq('academy_id', academy.id)
+        .maybeSingle();
+
+      if (!existingPlayer) {
+        return NextResponse.json({ error: 'Jugador no encontrado en tu academia' }, { status: 404 });
+      }
+
+      const playerUpdates: Record<string, unknown> = { updated_at: new Date().toISOString() };
+      if (p.fullName) playerUpdates.full_name = String(p.fullName).trim();
+      if (p.category && ['nino', 'adolescente', 'adulto'].includes(p.category)) {
+        playerUpdates.category = p.category;
+      }
+      if (p.position) playerUpdates.position = String(p.position).trim();
+      if (
+        p.dominantFoot &&
+        ['derecho', 'izquierdo', 'ambidiestro', 'por_definir'].includes(p.dominantFoot)
+      ) {
+        playerUpdates.dominant_foot = p.dominantFoot;
+      }
+      if (p.uniformSize !== undefined) {
+        playerUpdates.uniform_size = String(p.uniformSize || '').trim() || null;
+      }
+      if (
+        p.uniformStatus &&
+        ['none', 'pending', 'paid', 'delivered'].includes(p.uniformStatus)
+      ) {
+        playerUpdates.uniform_status = p.uniformStatus;
+      }
+
+      if (Object.keys(playerUpdates).length > 1) {
+        let { error: pErr } = await supabase
+          .from('players')
+          .update(playerUpdates)
+          .eq('id', existingPlayer.id)
+          .eq('academy_id', academy.id);
+
+        if (pErr && playerUpdates.dominant_foot === 'por_definir' && pErr.code === '23514') {
+          playerUpdates.dominant_foot = 'derecho';
+          const retry = await supabase
+            .from('players')
+            .update(playerUpdates)
+            .eq('id', existingPlayer.id)
+            .eq('academy_id', academy.id);
+          pErr = retry.error;
+        }
+        if (pErr) return NextResponse.json({ error: pErr.message }, { status: 500 });
+      }
+
+      const enrUpdates: Record<string, unknown> = {};
+      if (p.modality && ['group', 'private', 'both'].includes(p.modality)) {
+        enrUpdates.modality = p.modality;
+      }
+      if (p.weeklyAmount !== undefined && Number(p.weeklyAmount) >= 0) {
+        enrUpdates.amount = Number(p.weeklyAmount);
+      }
+      if (
+        p.paymentDayOfWeek !== undefined &&
+        Number(p.paymentDayOfWeek) >= 1 &&
+        Number(p.paymentDayOfWeek) <= 7
+      ) {
+        enrUpdates.payment_day_of_week = Number(p.paymentDayOfWeek);
+      }
+
+      if (Object.keys(enrUpdates).length > 0) {
+        const { data: activeEnr } = await supabase
+          .from('enrollments')
+          .select('id')
+          .eq('player_id', existingPlayer.id)
+          .eq('academy_id', academy.id)
+          .eq('status', 'active')
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        if (activeEnr) {
+          const { error: eErr } = await supabase
+            .from('enrollments')
+            .update({ ...enrUpdates, updated_at: new Date().toISOString() })
+            .eq('id', activeEnr.id)
+            .eq('academy_id', academy.id);
+          if (eErr) return NextResponse.json({ error: eErr.message }, { status: 500 });
+          invalidateWeeklyChargesCache(academy.id);
+        }
+      }
+
+      invalidateAcademySnapshot(academy.id);
+      return NextResponse.json({
+        ok: true,
+        message: `Ficha de ${p.fullName || existingPlayer.full_name} actualizada correctamente.`,
+      });
+    }
+
     // 3. REGISTRAR EVALUACIÓN / STATS
     if (type === 'record_evaluation') {
       const p = body.payload as AiRecordEvaluationPayload;
@@ -415,6 +518,63 @@ export async function POST(request: Request) {
       return NextResponse.json({
         ok: true,
         message: `Horario "${title}" agregado al calendario.`,
+      });
+    }
+
+    // 6. GUARDAR RUTINA / ESTRATEGIA (Semilla Etapa 2)
+    if (type === 'create_routine') {
+      const p = body.payload as AiCreateRoutinePayload;
+      const title = String(p.title || '').trim();
+      const description = String(p.description || '').trim();
+      if (!title || !description) {
+        return NextResponse.json(
+          { error: 'Falta título o descripción de la rutina.' },
+          { status: 400 }
+        );
+      }
+
+      const validCat = [
+        'tecnica',
+        'fisico',
+        'tactica',
+        'arquero',
+        'partido',
+        'calentamiento',
+        'otro',
+      ].includes(p.category)
+        ? p.category
+        : 'tecnica';
+
+      const visibility = p.visibility === 'public' ? 'public' : 'private';
+
+      const { error: rErr } = await supabase.from('routines').insert({
+        academy_id: academy.id,
+        title,
+        category: validCat,
+        age_group: String(p.ageGroup || 'General').trim() || 'General',
+        duration_min: Math.max(1, Number(p.durationMin) || 20),
+        description,
+        video_url: p.videoUrl?.trim() || null,
+        visibility,
+        results_note: p.resultsNote?.trim() || null,
+      });
+
+      if (rErr) {
+        return NextResponse.json(
+          {
+            error:
+              rErr.code === '42P01'
+                ? 'Falta ejecutar la migración 005_routines_library.sql en Supabase Studio.'
+                : rErr.message,
+          },
+          { status: 500 }
+        );
+      }
+
+      invalidateAcademySnapshot(academy.id);
+      return NextResponse.json({
+        ok: true,
+        message: `Rutina "${title}" guardada (${visibility === 'public' ? 'Pública' : 'Privada'}) en tu biblioteca.`,
       });
     }
 

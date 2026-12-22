@@ -142,3 +142,29 @@ export interface EvaluationRecord {
   video_title: string | null;
   created_at: string;
 }
+
+export type RoutineCategory =
+  | 'tecnica'
+  | 'fisico'
+  | 'tactica'
+  | 'arquero'
+  | 'partido'
+  | 'calentamiento'
+  | 'otro';
+
+export type RoutineVisibility = 'private' | 'public';
+
+export interface RoutineRecord {
+  id: string;
+  academy_id: string;
+  title: string;
+  category: RoutineCategory;
+  age_group: string;
+  duration_min: number;
+  description: string;
+  video_url: string | null;
+  visibility: RoutineVisibility;
+  applied_count: number;
+  results_note: string | null;
+  created_at: string;
+}

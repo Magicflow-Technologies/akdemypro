@@ -1,9 +1,11 @@
 export type AiActionType =
   | 'register_payment'
   | 'create_player'
+  | 'update_player'
   | 'record_evaluation'
   | 'record_attendance'
-  | 'create_schedule';
+  | 'create_schedule'
+  | 'create_routine';
 
 export interface AiRegisterPaymentPayload {
   playerId: string;
@@ -27,6 +29,19 @@ export interface AiCreatePlayerPayload {
   guardianPhone?: string;
   uniformSize?: string | null;
   requestUniform?: boolean;
+}
+
+export interface AiUpdatePlayerPayload {
+  playerId: string;
+  fullName?: string;
+  category?: 'nino' | 'adolescente' | 'adulto';
+  position?: string;
+  dominantFoot?: 'derecho' | 'izquierdo' | 'ambidiestro' | 'por_definir';
+  uniformSize?: string;
+  uniformStatus?: 'none' | 'pending' | 'paid' | 'delivered';
+  modality?: 'group' | 'private' | 'both';
+  weeklyAmount?: number;
+  paymentDayOfWeek?: number;
 }
 
 export interface AiRecordEvaluationPayload {
@@ -63,6 +78,17 @@ export interface AiCreateSchedulePayload {
   playerIds?: string[];
 }
 
+export interface AiCreateRoutinePayload {
+  title: string;
+  category: 'tecnica' | 'fisico' | 'tactica' | 'arquero' | 'partido' | 'calentamiento' | 'otro';
+  ageGroup?: string;
+  durationMin?: number;
+  description: string;
+  videoUrl?: string;
+  visibility?: 'private' | 'public';
+  resultsNote?: string;
+}
+
 export interface AiProposedAction {
   type: AiActionType;
   summary: string;
@@ -70,9 +96,11 @@ export interface AiProposedAction {
   payload:
     | AiRegisterPaymentPayload
     | AiCreatePlayerPayload
+    | AiUpdatePlayerPayload
     | AiRecordEvaluationPayload
     | AiRecordAttendancePayload
-    | AiCreateSchedulePayload;
+    | AiCreateSchedulePayload
+    | AiCreateRoutinePayload;
 }
 
 export interface AiChatMessage {
