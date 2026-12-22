@@ -11,6 +11,7 @@ import {
   ClipboardCheck,
   HelpCircle,
   ShieldCheck,
+  Settings,
 } from 'lucide-react';
 import { triggerAkdemyTour } from '@/components/coach/OnboardingTour';
 import { canAccessPaymentsTab, type MemberPermissions } from '@/lib/permissions';
@@ -85,6 +86,18 @@ export function CoachNav({
           >
             <HelpCircle className="w-4 h-4" />
           </button>
+          <Link
+            href="/academia"
+            aria-label="Mi Academia y configuración"
+            title="Mi Academia"
+            className={`p-2 rounded-xl transition ${
+              pathname.startsWith('/academia')
+                ? 'bg-slate-900 text-emerald-400'
+                : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900'
+            }`}
+          >
+            <Settings className="w-4 h-4" />
+          </Link>
           {permissions.manage_attendance && (
             <Link
               href="/asistencia"
@@ -132,6 +145,18 @@ export function CoachNav({
               </Link>
             );
           })}
+
+          <Link
+            href="/academia"
+            className={`flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-semibold transition ${
+              pathname.startsWith('/academia')
+                ? 'bg-emerald-50 text-emerald-700'
+                : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+            }`}
+          >
+            <Settings className="w-5 h-5" />
+            Mi Academia
+          </Link>
 
           {permissions.manage_attendance && (
             <div className="pt-3 mt-3 border-t border-slate-100">

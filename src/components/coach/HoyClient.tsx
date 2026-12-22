@@ -160,7 +160,7 @@ export function HoyClient({
         <div className="rounded-3xl bg-gradient-to-br from-emerald-600 to-emerald-800 text-white p-6 shadow-lg space-y-3">
           <h2 className="text-lg font-bold">¡Bienvenido a {academy.name}!</h2>
           <p className="text-sm text-emerald-100">
-            Registra a tus primeros alumnos o carga datos de ejemplo desde Horario/Más para probar todo en 1 minuto.
+            Registra a tus primeros alumnos o carga datos de ejemplo desde Mi Academia para probar todo en 1 minuto.
           </p>
           <div className="flex flex-wrap gap-2.5 pt-1">
             <Link
@@ -170,10 +170,10 @@ export function HoyClient({
               + Registrar mi primer alumno
             </Link>
             <Link
-              href="/horario"
+              href="/academia"
               className="px-4 py-2.5 rounded-xl bg-emerald-500/30 border border-emerald-300/40 text-white font-semibold text-xs"
             >
-              Configurar horario o cargar demo
+              Configurar Mi Academia o cargar demo
             </Link>
           </div>
         </div>

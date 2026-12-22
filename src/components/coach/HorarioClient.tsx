@@ -8,11 +8,7 @@ import {
   X,
   Trash2,
   Loader2,
-  CheckCircle2,
   CalendarDays,
-  Settings,
-  Sparkles,
-  LogOut,
   Users,
   BookOpen,
   Lock,
@@ -22,11 +18,7 @@ import {
   Play,
 } from 'lucide-react';
 import { DAYS_OF_WEEK, formatTimeShort } from '@/lib/dates';
-import { InstallAppButton } from '@/components/pwa/InstallAppButton';
-import { triggerAkdemyTour } from '@/components/coach/OnboardingTour';
-import { TeamManagerSection } from '@/components/coach/TeamManagerSection';
-import { canManageTeam, type MemberPermissions } from '@/lib/permissions';
-import type { Academy, RoutineCategory, RoutineRecord, RoutineVisibility } from '@/types/database';
+import type { RoutineCategory, RoutineRecord, RoutineVisibility } from '@/types/database';
 
 interface ScheduleWithPlayers {
   id: string;
@@ -40,8 +32,6 @@ interface ScheduleWithPlayers {
 }
 
 interface HorarioClientProps {
-  academy: Academy;
-  permissions: MemberPermissions;
   schedules: ScheduleWithPlayers[];
   routines: RoutineRecord[];
   players: { id: string; full_name: string; category: string }[];
@@ -58,15 +48,12 @@ const ROUTINE_CATEGORY_LABELS: Record<RoutineCategory, string> = {
 };
 
 export function HorarioClient({
-  academy,
-  permissions,
   schedules,
   routines,
   players,
 }: HorarioClientProps) {
   const router = useRouter();
-  const isManager = canManageTeam(permissions);
-  const [section, setSection] = useState<'horario' | 'rutinas' | 'academia'>('horario');
+  const [section, setSection] = useState<'horario' | 'rutinas'>('horario');
 
   // Modal nueva rutina
   const [showNewRoutine, setShowNewRoutine] = useState(false);
@@ -91,22 +78,6 @@ export function HorarioClient({
   const [location, setLocation] = useState('');
   const [selectedPlayerIds, setSelectedPlayerIds] = useState<string[]>([]);
   const [savingSchedule, setSavingSchedule] = useState(false);
-
-  // Form perfil academia
-  const [academyName, setAcademyName] = useState(academy.name);
-  const [coachName, setCoachName] = useState(academy.coach_name);
-  const [whatsapp, setWhatsapp] = useState(academy.whatsapp_phone || '');
-  const [yape, setYape] = useState(academy.yape_number || '');
-  const [plin, setPlin] = useState(academy.plin_number || '');
-  const [holder, setHolder] = useState(academy.payment_holder_name || '');
-  const [weeklyFee, setWeeklyFee] = useState(String(academy.default_weekly_fee || 50));
-  const [uniformFee, setUniformFee] = useState(String(academy.default_uniform_fee || 80));
-  const [savingProfile, setSavingProfile] = useState(false);
-  const [profileSaved, setProfileSaved] = useState(false);
-
-  // Demo seeder
-  const [seeding, setSeeding] = useState(false);
-  const [seedMsg, setSeedMsg] = useState<string | null>(null);
 
   function togglePlayer(id: string) {
     setSelectedPlayerIds((prev) =>
@@ -203,59 +174,12 @@ export function HorarioClient({
     router.refresh();
   }
 
-  async function handleSaveProfile(e: React.FormEvent) {
-    e.preventDefault();
-    setSavingProfile(true);
-    setProfileSaved(false);
-
-    await fetch('/api/coach/academy', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        name: academyName.trim(),
-        coach_name: coachName.trim(),
-        whatsapp_phone: whatsapp.trim() || null,
-        yape_number: yape.trim() || null,
-        plin_number: plin.trim() || null,
-        payment_holder_name: holder.trim() || null,
-        default_weekly_fee: Number(weeklyFee) || 50,
-        default_uniform_fee: Number(uniformFee) || 80,
-      }),
-    });
-
-    setSavingProfile(false);
-    setProfileSaved(true);
-    router.refresh();
-  }
-
-  async function handleSeedDemo() {
-    setSeeding(true);
-    setSeedMsg(null);
-    try {
-      const res = await fetch('/api/seed-demo', { method: 'POST' });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Error al cargar datos');
-      setSeedMsg(data.message || '¡Datos de prueba cargados!');
-      router.refresh();
-    } catch (err) {
-      setSeedMsg(err instanceof Error ? err.message : 'Error al cargar demo');
-    } finally {
-      setSeeding(false);
-    }
-  }
-
-  async function handleLogout() {
-    await fetch('/api/auth/logout', { method: 'POST' });
-    router.push('/login');
-    router.refresh();
-  }
-
   return (
     <div className="space-y-5">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold text-slate-900">Horario y Academia</h1>
-          <p className="text-xs text-slate-500">Agenda semanal fija y datos de Yape/Plin</p>
+          <h1 className="text-2xl font-extrabold text-slate-900">Horario y Rutinas</h1>
+          <p className="text-xs text-slate-500">Agenda semanal fija y biblioteca de entrenamientos</p>
         </div>
         {section === 'horario' && (
           <button
@@ -283,7 +207,7 @@ export function HorarioClient({
       </div>
 
       {/* Selector de sección */}
-      <div className="grid grid-cols-3 bg-white p-1 rounded-2xl border border-slate-200">
+      <div className="grid grid-cols-2 bg-white p-1 rounded-2xl border border-slate-200">
         <button
           type="button"
           onClick={() => setSection('horario')}
@@ -292,7 +216,7 @@ export function HorarioClient({
           }`}
         >
           <CalendarDays className="w-3.5 h-3.5" />
-          Horario
+          Horario semanal
         </button>
         <button
           type="button"
@@ -303,16 +227,6 @@ export function HorarioClient({
         >
           <BookOpen className="w-3.5 h-3.5" />
           Rutinas ({routines.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => setSection('academia')}
-          className={`py-2.5 text-xs font-bold rounded-xl inline-flex items-center justify-center gap-1.5 transition ${
-            section === 'academia' ? 'bg-slate-900 text-white' : 'text-slate-500'
-          }`}
-        >
-          <Settings className="w-3.5 h-3.5" />
-          Academia
         </button>
       </div>
 
@@ -502,161 +416,6 @@ export function HorarioClient({
               ))}
             </div>
           )}
-        </div>
-      )}
-
-      {/* PERFIL ACADEMIA Y DEMO */}
-      {section === 'academia' && (
-        <div className="space-y-4">
-          <InstallAppButton />
-
-          {isManager && <TeamManagerSection academyName={academy.name} />}
-
-          <div className="bg-white rounded-3xl border border-slate-200 p-4 flex items-center justify-between gap-3">
-            <div>
-              <p className="text-sm font-bold text-slate-900">Guía interactiva (Tour)</p>
-              <p className="text-xs text-slate-500">
-                Repasa cómo usar cada pestaña y el Asistente IA por voz.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={triggerAkdemyTour}
-              className="px-4 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold shrink-0"
-            >
-              Ver guía
-            </button>
-          </div>
-
-          {isManager && (
-          <form
-            onSubmit={handleSaveProfile}
-            className="bg-white rounded-3xl border border-slate-200 p-5 space-y-4"
-          >
-            <h2 className="text-sm font-bold text-slate-900">Datos de tu Academia</h2>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">Nombre Academia</label>
-                <input
-                  required
-                  value={academyName}
-                  onChange={(e) => setAcademyName(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"
-                />
-              </div>
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">Nombre Entrenador</label>
-                <input
-                  required
-                  value={coachName}
-                  onChange={(e) => setCoachName(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"
-                />
-              </div>
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">WhatsApp del Profe</label>
-                <input
-                  value={whatsapp}
-                  onChange={(e) => setWhatsapp(e.target.value)}
-                  placeholder="999888777"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"
-                />
-              </div>
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">Titular Yape / Plin</label>
-                <input
-                  value={holder}
-                  onChange={(e) => setHolder(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"
-                />
-              </div>
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">Número Yape</label>
-                <input
-                  value={yape}
-                  onChange={(e) => setYape(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"
-                />
-              </div>
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">Número Plin</label>
-                <input
-                  value={plin}
-                  onChange={(e) => setPlin(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"
-                />
-              </div>
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">Pack semanal base (S/)</label>
-                <input
-                  type="number"
-                  value={weeklyFee}
-                  onChange={(e) => setWeeklyFee(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-bold"
-                />
-              </div>
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">Precio uniforme (S/)</label>
-                <input
-                  type="number"
-                  value={uniformFee}
-                  onChange={(e) => setUniformFee(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-bold"
-                />
-              </div>
-            </div>
-
-            {profileSaved && (
-              <p className="text-xs font-bold text-emerald-700 flex items-center gap-1.5">
-                <CheckCircle2 className="w-4 h-4" /> Cambios guardados correctamente.
-              </p>
-            )}
-
-            <button
-              type="submit"
-              disabled={savingProfile}
-              className="w-full sm:w-auto px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm inline-flex items-center justify-center gap-2"
-            >
-              {savingProfile ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Guardar cambios'}
-            </button>
-          </form>
-          )}
-
-          {/* Datos piloto de ejemplo */}
-          {isManager && (
-          <div className="bg-violet-50 border border-violet-200 rounded-3xl p-5 space-y-2.5">
-            <h3 className="text-sm font-bold text-violet-900 flex items-center gap-1.5">
-              <Sparkles className="w-4 h-4 text-violet-600" />
-              Cargar datos piloto de ejemplo
-            </h3>
-            <p className="text-xs text-violet-800/80">
-              Crea un escenario realista basado en tu entrevista (gemelos, hermanos en distintas categorías, horarios, cobros atrasados y 2 evaluaciones quincenales) para probar el portal de padres de inmediato.
-            </p>
-            {seedMsg && (
-              <p className="text-xs font-bold text-violet-900 bg-white px-3 py-2 rounded-xl border border-violet-200">
-                {seedMsg}
-              </p>
-            )}
-            <button
-              type="button"
-              disabled={seeding}
-              onClick={handleSeedDemo}
-              className="px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 disabled:opacity-60 text-white text-xs font-bold inline-flex items-center gap-2"
-            >
-              {seeding ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Cargar alumnos de prueba'}
-            </button>
-          </div>
-          )}
-
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="w-full py-3 rounded-2xl bg-white border border-slate-200 text-red-600 font-bold text-sm inline-flex items-center justify-center gap-2 lg:hidden"
-          >
-            <LogOut className="w-4 h-4" />
-            Cerrar sesión
-          </button>
         </div>
       )}
 
