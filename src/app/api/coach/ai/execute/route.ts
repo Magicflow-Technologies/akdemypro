@@ -208,6 +208,8 @@ export async function POST(request: Request) {
           category,
           position,
           dominant_foot: dominantFoot,
+          height_cm: p.heightCm ? Number(p.heightCm) : null,
+          weight_kg: p.weightKg ? Number(p.weightKg) : null,
           uniform_size: p.uniformSize?.trim() || null,
           uniform_status: p.requestUniform ? 'pending' : 'none',
         })
@@ -312,6 +314,13 @@ export async function POST(request: Request) {
         ['derecho', 'izquierdo', 'ambidiestro', 'por_definir'].includes(p.dominantFoot)
       ) {
         playerUpdates.dominant_foot = p.dominantFoot;
+      }
+      if (p.heightCm !== undefined && p.heightCm !== null && Number(p.heightCm) > 0) {
+        const rawH = Number(p.heightCm);
+        playerUpdates.height_cm = rawH < 3 ? Math.round(rawH * 100) : rawH;
+      }
+      if (p.weightKg !== undefined && p.weightKg !== null && Number(p.weightKg) > 0) {
+        playerUpdates.weight_kg = Number(p.weightKg);
       }
       if (p.uniformSize !== undefined) {
         playerUpdates.uniform_size = String(p.uniformSize || '').trim() || null;

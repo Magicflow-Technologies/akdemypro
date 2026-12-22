@@ -107,6 +107,12 @@ export function PlayerDetailClient({
   const [editCategory, setEditCategory] = useState<PlayerCategory>(player.category);
   const [editPosition, setEditPosition] = useState(player.position || 'Por definir');
   const [editFoot, setEditFoot] = useState<DominantFoot>(player.dominant_foot || 'por_definir');
+  const [editHeightCm, setEditHeightCm] = useState(
+    player.height_cm != null ? String(player.height_cm) : ''
+  );
+  const [editWeightKg, setEditWeightKg] = useState(
+    player.weight_kg != null ? String(player.weight_kg) : ''
+  );
   const [editUniformSize, setEditUniformSize] = useState(player.uniform_size || '');
   const [editModality, setEditModality] = useState<Modality>(enrollment?.modality || 'group');
   const [editAmount, setEditAmount] = useState(
@@ -126,6 +132,8 @@ export function PlayerDetailClient({
         category: editCategory,
         position: editPosition,
         dominant_foot: editFoot,
+        height_cm: editHeightCm,
+        weight_kg: editWeightKg,
         uniform_size: editUniformSize,
         enrollment_id: enrollment?.id || null,
         modality: editModality,
@@ -186,6 +194,8 @@ export function PlayerDetailClient({
               {age ? `${age} años · ` : ''}
               <span className="capitalize">{player.category}</span> · {player.position} · Pierna{' '}
               {player.dominant_foot === 'por_definir' ? 'por definir' : player.dominant_foot}
+              {player.height_cm ? ` · ${player.height_cm} cm` : ''}
+              {player.weight_kg ? ` · ${player.weight_kg} kg` : ''}
             </p>
           </div>
         </div>
@@ -737,6 +747,35 @@ export function PlayerDetailClient({
                     <option value="izquierdo">Izquierdo</option>
                     <option value="ambidiestro">Ambidiestro</option>
                   </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-slate-700">Estatura (cm)</label>
+                  <input
+                    type="number"
+                    min="60"
+                    max="230"
+                    step="0.5"
+                    value={editHeightCm}
+                    onChange={(e) => setEditHeightCm(e.target.value)}
+                    placeholder="Ej. 155"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-slate-700">Peso (kg)</label>
+                  <input
+                    type="number"
+                    min="15"
+                    max="150"
+                    step="0.5"
+                    value={editWeightKg}
+                    onChange={(e) => setEditWeightKg(e.target.value)}
+                    placeholder="Ej. 48"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"
+                  />
                 </div>
               </div>
 

@@ -22,6 +22,8 @@ export interface AiCreatePlayerPayload {
   category?: 'nino' | 'adolescente' | 'adulto';
   position?: string;
   dominantFoot?: 'derecho' | 'izquierdo' | 'ambidiestro' | 'por_definir';
+  heightCm?: number | null;
+  weightKg?: number | null;
   modality?: 'group' | 'private' | 'both';
   weeklyAmount?: number;
   paymentDayOfWeek?: number;
@@ -37,6 +39,8 @@ export interface AiUpdatePlayerPayload {
   category?: 'nino' | 'adolescente' | 'adulto';
   position?: string;
   dominantFoot?: 'derecho' | 'izquierdo' | 'ambidiestro' | 'por_definir';
+  heightCm?: number | null;
+  weightKg?: number | null;
   uniformSize?: string;
   uniformStatus?: 'none' | 'pending' | 'paid' | 'delivered';
   modality?: 'group' | 'private' | 'both';

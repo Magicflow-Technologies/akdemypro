@@ -21,6 +21,14 @@ export async function PATCH(
     if (body.category !== undefined) playerUpdates.category = body.category;
     if (body.position !== undefined) playerUpdates.position = String(body.position || 'Por definir').trim();
     if (body.dominant_foot !== undefined) playerUpdates.dominant_foot = body.dominant_foot;
+    if (body.height_cm !== undefined) {
+      const val = String(body.height_cm ?? '').trim();
+      playerUpdates.height_cm = val === '' ? null : Number(val);
+    }
+    if (body.weight_kg !== undefined) {
+      const val = String(body.weight_kg ?? '').trim();
+      playerUpdates.weight_kg = val === '' ? null : Number(val);
+    }
     if (body.uniform_size !== undefined) playerUpdates.uniform_size = String(body.uniform_size || '').trim() || null;
 
     if (Object.keys(playerUpdates).length > 0) {

@@ -36,6 +36,8 @@ export interface PortalPlayerBundle {
   category: string;
   position: string;
   dominant_foot: string;
+  height_cm?: number | null;
+  weight_kg?: number | null;
   uniform_size: string | null;
   uniform_status: UniformStatus;
   weekly_amount: number | null;
@@ -227,8 +229,12 @@ export function PortalDashboard({
                 {age ? `${age} años · ` : ''}
                 <span className="capitalize">{player.category}</span> · {player.position}
               </p>
-              <p className="text-[11px] text-slate-400 mt-0.5 capitalize">
-                Perfil: {player.dominant_foot === 'por_definir' ? 'Por definir' : player.dominant_foot}
+              <p className="text-[11px] text-slate-400 mt-0.5">
+                <span className="capitalize">
+                  Perfil: {player.dominant_foot === 'por_definir' ? 'Por definir' : player.dominant_foot}
+                </span>
+                {player.height_cm ? ` · ${player.height_cm} cm` : ''}
+                {player.weight_kg ? ` · ${player.weight_kg} kg` : ''}
               </p>
             </div>
           </div>

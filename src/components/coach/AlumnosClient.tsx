@@ -93,6 +93,8 @@ export function AlumnosClient({
   const [category, setCategory] = useState<PlayerCategory>('adolescente');
   const [position, setPosition] = useState('Por definir');
   const [dominantFoot, setDominantFoot] = useState<DominantFoot>('por_definir');
+  const [heightCm, setHeightCm] = useState('');
+  const [weightKg, setWeightKg] = useState('');
   const [uniformSize, setUniformSize] = useState('');
   const [requestUniform, setRequestUniform] = useState(false);
 
@@ -139,6 +141,8 @@ export function AlumnosClient({
     setCategory('adolescente');
     setPosition('Por definir');
     setDominantFoot('por_definir');
+    setHeightCm('');
+    setWeightKg('');
     setUniformSize('');
     setRequestUniform(false);
     setGuardianMode('new');
@@ -174,6 +178,8 @@ export function AlumnosClient({
           category,
           position,
           dominantFoot,
+          heightCm,
+          weightKg,
           uniformSize,
           requestUniform,
           guardianMode,
@@ -476,6 +482,36 @@ export function AlumnosClient({
                         <option value="izquierdo">Izquierdo</option>
                         <option value="ambidiestro">Ambidiestro</option>
                       </select>
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs font-semibold text-slate-700">
+                        Estatura cm <span className="text-emerald-600 font-normal">(recomendado)</span>
+                      </label>
+                      <input
+                        type="number"
+                        min="60"
+                        max="230"
+                        step="0.5"
+                        value={heightCm}
+                        onChange={(e) => setHeightCm(e.target.value)}
+                        placeholder="Ej. 155"
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs font-semibold text-slate-700">
+                        Peso kg <span className="text-emerald-600 font-normal">(recomendado)</span>
+                      </label>
+                      <input
+                        type="number"
+                        min="15"
+                        max="150"
+                        step="0.5"
+                        value={weightKg}
+                        onChange={(e) => setWeightKg(e.target.value)}
+                        placeholder="Ej. 48"
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"
+                      />
                     </div>
                   </div>
                 </div>

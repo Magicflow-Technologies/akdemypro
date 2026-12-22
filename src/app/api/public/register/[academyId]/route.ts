@@ -15,6 +15,8 @@ interface IncomingPlayerItem {
   category?: 'nino' | 'adolescente' | 'adulto';
   position?: string;
   dominantFoot?: 'derecho' | 'izquierdo' | 'ambidiestro' | 'por_definir' | '';
+  heightCm?: number | string | null;
+  weightKg?: number | string | null;
   modality?: 'group' | 'private' | 'both';
   uniformSize?: string;
   requestUniform?: boolean;
@@ -131,6 +133,14 @@ export async function POST(
       const category = item.category || inferCategoryFromAge(birthDate || undefined);
       const position = String(item.position || '').trim() || 'Por definir';
       const requestedFoot = item.dominantFoot || 'por_definir';
+      const heightCm =
+        item.heightCm !== undefined && item.heightCm !== null && String(item.heightCm).trim() !== ''
+          ? Number(item.heightCm)
+          : null;
+      const weightKg =
+        item.weightKg !== undefined && item.weightKg !== null && String(item.weightKg).trim() !== ''
+          ? Number(item.weightKg)
+          : null;
       const uniformSize = String(item.uniformSize || '').trim() || null;
       const requestUniform = Boolean(item.requestUniform);
       const modality = item.modality || 'group';
@@ -144,6 +154,8 @@ export async function POST(
           category,
           position,
           dominant_foot: requestedFoot,
+          height_cm: heightCm && !Number.isNaN(heightCm) ? heightCm : null,
+          weight_kg: weightKg && !Number.isNaN(weightKg) ? weightKg : null,
           uniform_size: uniformSize,
           uniform_status: requestUniform ? 'pending' : 'none',
         })

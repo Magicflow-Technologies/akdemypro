@@ -75,6 +75,8 @@ export async function POST(request: Request) {
         category: p.category,
         position: p.position,
         dominantFoot: p.dominant_foot,
+        heightCm: p.height_cm ?? null,
+        weightKg: p.weight_kg ?? null,
         uniformSize: p.uniform_size,
         uniformStatus: p.uniform_status,
         modality: enr?.modality || 'group',
@@ -140,12 +142,12 @@ A) "register_payment":
    - Si dice "pagó completo" o "su pensión", usa el monto del pendingCharge más antiguo (o weeklyFee si no hay pendingCharge). Si no especifica método, asume "yape" pero indícalo claro en "details".
 
 B) "create_player":
-   { "fullName": "Nombre Apellido", "age": 12, "birthDate": "YYYY-MM-DD opcional", "category": "nino"|"adolescente"|"adulto", "position": "Por definir", "dominantFoot": "por_definir"|"derecho"|"izquierdo"|"ambidiestro", "modality": "group"|"private"|"both", "weeklyAmount": 50, "paymentDayOfWeek": 1..7, "guardianName": "Nombre tutor (opcional si es adulto)", "guardianPhone": "999888777", "uniformSize": null, "requestUniform": false }
-   - Datos mínimos para crear alumno: fullName y guardianPhone (o al menos fullName; si falta el WhatsApp del padre/tutor, pregunta primero en "reply" o aclara que se guardará sin WhatsApp si el profe dice que luego lo agrega). Position y dominantFoot son opcionales ("Por definir" / "por_definir").
+   { "fullName": "Nombre Apellido", "age": 12, "birthDate": "YYYY-MM-DD opcional", "category": "nino"|"adolescente"|"adulto", "position": "Por definir", "dominantFoot": "por_definir"|"derecho"|"izquierdo"|"ambidiestro", "heightCm": 152 (opcional, siempre en cm: ej. 1.52m -> 152), "weightKg": 45 (opcional, en kg), "modality": "group"|"private"|"both", "weeklyAmount": 50, "paymentDayOfWeek": 1..7, "guardianName": "Nombre tutor (opcional si es adulto)", "guardianPhone": "999888777", "uniformSize": null, "requestUniform": false }
+   - Datos mínimos para crear alumno: fullName y guardianPhone (o al menos fullName; si falta el WhatsApp del padre/tutor, pregunta primero en "reply" o aclara que se guardará sin WhatsApp si el profe dice que luego lo agrega). Position, dominantFoot, heightCm y weightKg son opcionales.
 
 C) "update_player":
-   { "playerId": "uuid_real", "position": "Extremo derecho (opcional)", "dominantFoot": "izquierdo"|"derecho"|"ambidiestro"|"por_definir" (opcional), "category": "nino"|"adolescente"|"adulto" (opcional), "uniformSize": "M" (opcional), "uniformStatus": "none"|"pending"|"paid"|"delivered" (opcional), "modality": "group"|"private"|"both" (opcional), "weeklyAmount": 60 (opcional), "paymentDayOfWeek": 1..7 (opcional) }
-   - Incluye SOLO los campos que el entrenador pidió modificar (ej. "Cambia a Matías a extremo derecho y pierna zurda" -> solo position y dominantFoot="izquierdo"; "Sube el pack semanal de Diego a 60 soles" -> solo weeklyAmount=60).
+   { "playerId": "uuid_real", "position": "Extremo derecho (opcional)", "dominantFoot": "izquierdo"|"derecho"|"ambidiestro"|"por_definir" (opcional), "heightCm": 155 (opcional, siempre en cm: 1.55m -> 155), "weightKg": 48 (opcional, en kg), "category": "nino"|"adolescente"|"adulto" (opcional), "uniformSize": "M" (opcional), "uniformStatus": "none"|"pending"|"paid"|"delivered" (opcional), "modality": "group"|"private"|"both" (opcional), "weeklyAmount": 60 (opcional), "paymentDayOfWeek": 1..7 (opcional) }
+   - Incluye SOLO los campos que el entrenador pidió modificar (ej. "Cambia a Matías a extremo derecho y pierna zurda" -> solo position y dominantFoot="izquierdo"; "Mateo mide 1.55 y pesa 48 kilos" -> heightCm=155, weightKg=48).
 
 D) "record_evaluation":
    { "playerId": "uuid_real", "technique": 1..10, "physical": 1..10, "tactics": 1..10, "attitude": 1..10, "coachNote": "comentario corto", "videoUrl": "" }

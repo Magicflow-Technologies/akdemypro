@@ -73,6 +73,8 @@ create table if not exists bd_academia.players (
   category text not null default 'adolescente' check (category in ('nino', 'adolescente', 'adulto')),
   position text not null default 'Por definir',
   dominant_foot text not null default 'por_definir' check (dominant_foot in ('derecho', 'izquierdo', 'ambidiestro', 'por_definir')),
+  height_cm numeric(5,1),
+  weight_kg numeric(5,1),
   uniform_size text,
   uniform_status text not null default 'none' check (uniform_status in ('none', 'pending', 'paid', 'delivered')),
   active boolean not null default true,

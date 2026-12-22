@@ -61,6 +61,15 @@ export async function POST(request: Request) {
     }
 
     // 2. Crear Jugador
+    const heightCm =
+      body.heightCm !== undefined && body.heightCm !== null && String(body.heightCm).trim() !== ''
+        ? Number(body.heightCm)
+        : null;
+    const weightKg =
+      body.weightKg !== undefined && body.weightKg !== null && String(body.weightKg).trim() !== ''
+        ? Number(body.weightKg)
+        : null;
+
     const { data: newPlayer, error: pErr } = await supabase
       .from('players')
       .insert({
@@ -68,8 +77,10 @@ export async function POST(request: Request) {
         full_name: String(body.fullName || '').trim(),
         birth_date: body.birthDate || null,
         category: body.category || 'adolescente',
-        position: String(body.position || 'General').trim() || 'General',
-        dominant_foot: body.dominantFoot || 'derecho',
+        position: String(body.position || 'Por definir').trim() || 'Por definir',
+        dominant_foot: body.dominantFoot || 'por_definir',
+        height_cm: heightCm && !Number.isNaN(heightCm) ? heightCm : null,
+        weight_kg: weightKg && !Number.isNaN(weightKg) ? weightKg : null,
         uniform_size: body.uniformSize?.trim() || null,
         uniform_status: body.requestUniform ? 'pending' : 'none',
       })

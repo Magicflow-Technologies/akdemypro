@@ -44,6 +44,8 @@ export interface Player {
   category: PlayerCategory;
   position: string;
   dominant_foot: DominantFoot;
+  height_cm?: number | null;
+  weight_kg?: number | null;
   uniform_size: string | null;
   uniform_status: UniformStatus;
   active: boolean;
@@ -140,6 +142,8 @@ export interface EvaluationRecord {
   coach_note: string | null;
   video_url: string | null;
   video_title: string | null;
+  height_cm?: number | null;
+  weight_kg?: number | null;
   created_at: string;
 }
 

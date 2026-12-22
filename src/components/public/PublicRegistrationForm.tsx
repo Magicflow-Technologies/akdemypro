@@ -21,6 +21,8 @@ interface PlayerDraft {
   birthDate: string;
   position: string;
   dominantFoot: '' | 'derecho' | 'izquierdo' | 'ambidiestro';
+  heightCm: string;
+  weightKg: string;
   modality: 'group' | 'private' | 'both';
   uniformSize: string;
   requestUniform: boolean;
@@ -43,6 +45,8 @@ function createEmptyPlayer(): PlayerDraft {
     birthDate: '',
     position: '',
     dominantFoot: '',
+    heightCm: '',
+    weightKg: '',
     modality: 'group',
     uniformSize: '',
     requestUniform: false,
@@ -94,6 +98,8 @@ export function PublicRegistrationForm({ academy }: PublicRegistrationFormProps)
             birthDate: p.birthDate || undefined,
             position: p.position || undefined,
             dominantFoot: p.dominantFoot || 'por_definir',
+            heightCm: p.heightCm.trim() || undefined,
+            weightKg: p.weightKg.trim() || undefined,
             modality: p.modality,
             uniformSize: p.uniformSize.trim() || undefined,
             requestUniform: p.requestUniform,
@@ -387,6 +393,40 @@ export function PublicRegistrationForm({ academy }: PublicRegistrationFormProps)
                       <option value="izquierdo">Izquierdo</option>
                       <option value="ambidiestro">Ambidiestro</option>
                     </select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-slate-700">
+                      Estatura en cm <span className="text-emerald-600 font-normal">(recomendado)</span>
+                    </label>
+                    <input
+                      type="number"
+                      min="60"
+                      max="230"
+                      step="0.5"
+                      inputMode="decimal"
+                      value={pl.heightCm}
+                      onChange={(e) => updatePlayer(idx, { heightCm: e.target.value })}
+                      placeholder="Ej. 155"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-slate-700">
+                      Peso en kg <span className="text-emerald-600 font-normal">(recomendado)</span>
+                    </label>
+                    <input
+                      type="number"
+                      min="15"
+                      max="150"
+                      step="0.5"
+                      inputMode="decimal"
+                      value={pl.weightKg}
+                      onChange={(e) => updatePlayer(idx, { weightKg: e.target.value })}
+                      placeholder="Ej. 48"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm"
+                    />
                   </div>
                 </div>
 
