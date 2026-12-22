@@ -15,6 +15,7 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { formatCurrencyPEN, formatFullDate } from '@/lib/dates';
+import { formatPaymentMethodLabel } from '@/lib/format';
 import { buildPaymentReminderWhatsAppUrl } from '@/lib/whatsapp';
 import { RegisterPaymentModal, type ChargeToPay } from '@/components/coach/RegisterPaymentModal';
 import type { Academy } from '@/types/database';
@@ -452,8 +453,10 @@ export function PagosClient({
                     </span>
                   </p>
                   <p className="text-xs text-slate-500">
-                    <span className="uppercase font-bold text-slate-700">{pay.method}</span> ·{' '}
-                    {formatFullDate(pay.paidAt)}
+                    <span className="font-bold text-slate-700">
+                      {formatPaymentMethodLabel(pay.method)}
+                    </span>{' '}
+                    · {formatFullDate(pay.paidAt)}
                     {pay.notes ? ` · ${pay.notes}` : ''}
                   </p>
                 </div>

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getCoachContextForApi } from '@/lib/academy-server';
 import { getAcademySnapshot } from '@/lib/academy-snapshot';
 import { getDayLabel, getIsoDayOfWeek, getTodayLimaISO } from '@/lib/dates';
+import { formatAiDetailLine, capitalizeFirst } from '@/lib/format';
 import type { AiProposedAction } from '@/types/ai';
 
 interface IncomingMessage {
@@ -120,7 +121,10 @@ RUTINAS GUARDADAS: ${JSON.stringify(compactRoutines)}
 
 REGLAS CRÍTICAS:
 1. Responde SIEMPRE en español natural, directo, cordial y breve (máximo 3 líneas en "reply").
-2. Debes responder EXCLUSIVAMENTE con un objeto JSON válido con esta estructura exacta:
+2. UNIFORMIDAD VISUAL OBLIGATORIA en "details" y textos:
+   - Nombres propios siempre con Inicial Mayúscula (ej. "Maycol Quicaño Quispe").
+   - Todos los valores en "details" deben empezar con Mayúscula y buena ortografía en español: Categoría ("Niño", "Adolescente", "Adulto"), Pierna hábil ("Derecho", "Izquierdo", "Ambidiestro", "Por definir"), Posición ("Extremo", "Delantero", "Arquero"...), Modalidad ("Grupal", "Personalizado (1 a 1)", "Grupal + Personalizado"), Método ("Yape", "Plin", "Efectivo", "Transferencia"), Visibilidad ("Privada", "Pública").
+3. Debes responder EXCLUSIVAMENTE con un objeto JSON válido con esta estructura exacta:
 {
   "reply": "texto breve para el entrenador",
   "action": null | {
@@ -205,9 +209,19 @@ G) "create_routine":
       parsed = { reply: rawContent, action: null };
     }
 
+    const normalizedAction = parsed.action
+      ? {
+          ...parsed.action,
+          summary: capitalizeFirst(parsed.action.summary),
+          details: Array.isArray(parsed.action.details)
+            ? parsed.action.details.map(formatAiDetailLine)
+            : [],
+        }
+      : null;
+
     return NextResponse.json({
       reply: parsed.reply || 'Listo, revisa la acción propuesta.',
-      action: parsed.action || null,
+      action: normalizedAction,
     });
   } catch (err) {
     return NextResponse.json(

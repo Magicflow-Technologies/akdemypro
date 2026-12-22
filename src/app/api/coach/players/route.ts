@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getCoachContextForApi, invalidateWeeklyChargesCache } from '@/lib/academy-server';
 import { invalidateAcademySnapshot } from '@/lib/academy-snapshot';
 import { getCurrentWeekWindow, getTodayLimaISO } from '@/lib/dates';
+import { formatPersonName, formatPositionLabel, formatUniformSize } from '@/lib/format';
 
 export async function POST(request: Request) {
   try {
@@ -48,7 +49,7 @@ export async function POST(request: Request) {
         .from('guardians')
         .insert({
           academy_id: academy.id,
-          full_name: String(body.guardianName || '').trim(),
+          full_name: formatPersonName(body.guardianName),
           whatsapp_phone: phone,
           portal_pin: autoPin,
         })
@@ -74,14 +75,14 @@ export async function POST(request: Request) {
       .from('players')
       .insert({
         academy_id: academy.id,
-        full_name: String(body.fullName || '').trim(),
+        full_name: formatPersonName(body.fullName),
         birth_date: body.birthDate || null,
         category: body.category || 'adolescente',
-        position: String(body.position || 'Por definir').trim() || 'Por definir',
+        position: formatPositionLabel(body.position),
         dominant_foot: body.dominantFoot || 'por_definir',
         height_cm: heightCm && !Number.isNaN(heightCm) ? heightCm : null,
         weight_kg: weightKg && !Number.isNaN(weightKg) ? weightKg : null,
-        uniform_size: body.uniformSize?.trim() || null,
+        uniform_size: formatUniformSize(body.uniformSize),
         uniform_status: body.requestUniform ? 'pending' : 'none',
       })
       .select('id, full_name')

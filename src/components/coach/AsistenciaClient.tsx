@@ -15,6 +15,7 @@ import {
   Plus,
 } from 'lucide-react';
 import { formatFullDate, formatTimeShort, getDayLabel } from '@/lib/dates';
+import { formatCategoryLabel } from '@/lib/format';
 import type { AttendanceStatus } from '@/types/database';
 
 interface SimplePlayer {
@@ -304,7 +305,9 @@ export function AsistenciaClient({
                       <p className="font-bold text-sm text-slate-900 truncate">
                         {player.full_name}
                       </p>
-                      <p className="text-[11px] text-slate-400 capitalize">{player.category}</p>
+                      <p className="text-[11px] text-slate-400">
+                        {formatCategoryLabel(player.category)}
+                      </p>
                     </div>
 
                     <div className="flex items-center gap-1.5 shrink-0">

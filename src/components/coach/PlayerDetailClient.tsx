@@ -31,6 +31,13 @@ import {
 } from '@/lib/dates';
 import { getAppBaseUrl } from '@/lib/supabase/config';
 import { buildPaymentReminderWhatsAppUrl, buildWelcomeWhatsAppUrl } from '@/lib/whatsapp';
+import {
+  formatCategoryLabel,
+  formatDominantFootLabel,
+  formatModalityLabel,
+  formatPaymentMethodLabel,
+  formatPositionLabel,
+} from '@/lib/format';
 import { ProgressRadarChart } from '@/components/coach/ProgressRadarChart';
 import { RegisterPaymentModal, type ChargeToPay } from '@/components/coach/RegisterPaymentModal';
 import { EvaluationModal } from '@/components/coach/EvaluationModal';
@@ -192,8 +199,8 @@ export function PlayerDetailClient({
             <h1 className="text-xl font-extrabold text-slate-900 truncate">{player.full_name}</h1>
             <p className="text-xs text-slate-500">
               {age ? `${age} años · ` : ''}
-              <span className="capitalize">{player.category}</span> · {player.position} · Pierna{' '}
-              {player.dominant_foot === 'por_definir' ? 'por definir' : player.dominant_foot}
+              {formatCategoryLabel(player.category)} · {formatPositionLabel(player.position)} · Pierna:{' '}
+              {formatDominantFootLabel(player.dominant_foot)}
               {player.height_cm ? ` · ${player.height_cm} cm` : ''}
               {player.weight_kg ? ` · ${player.weight_kg} kg` : ''}
             </p>
@@ -312,14 +319,7 @@ export function PlayerDetailClient({
                     <span className="text-xs font-medium text-slate-400"> / semana</span>
                   </p>
                   <p className="text-xs text-slate-600">
-                    Modalidad:{' '}
-                    <strong>
-                      {enrollment.modality === 'private'
-                        ? 'Personalizado (1 a 1)'
-                        : enrollment.modality === 'both'
-                        ? 'Grupal + Personalizado'
-                        : 'Grupal'}
-                    </strong>
+                    Modalidad: <strong>{formatModalityLabel(enrollment.modality)}</strong>
                   </p>
                   <p className="text-xs text-slate-600">
                     Día de pago acordado:{' '}
@@ -540,8 +540,8 @@ export function PlayerDetailClient({
                     <div>
                       <p className="text-sm font-bold text-slate-900">
                         {formatCurrencyPEN(pay.amount)}{' '}
-                        <span className="text-xs font-semibold uppercase text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md ml-1">
-                          {pay.method}
+                        <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md ml-1">
+                          {formatPaymentMethodLabel(pay.method)}
                         </span>
                       </p>
                       <p className="text-xs text-slate-500">

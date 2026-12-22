@@ -2,6 +2,13 @@ import { NextResponse } from 'next/server';
 import { getCoachContextForApi, invalidateWeeklyChargesCache } from '@/lib/academy-server';
 import { invalidateAcademySnapshot } from '@/lib/academy-snapshot';
 import { getCurrentWeekWindow, getIsoDayOfWeek, getTodayLimaISO } from '@/lib/dates';
+import {
+  capitalizeFirst,
+  formatPersonName,
+  formatPositionLabel,
+  formatUniformSize,
+  formatPaymentMethodLabel,
+} from '@/lib/format';
 import type {
   AiActionType,
   AiCreatePlayerPayload,
@@ -135,14 +142,14 @@ export async function POST(request: Request) {
       invalidateAcademySnapshot(academy.id);
       return NextResponse.json({
         ok: true,
-        message: `Pago de S/ ${paidAmount} (${method.toUpperCase()}) registrado para ${player.full_name}.`,
+        message: `Pago de S/ ${paidAmount} (${formatPaymentMethodLabel(method)}) registrado para ${player.full_name}.`,
       });
     }
 
     // 2. CREAR ALUMNO
     if (type === 'create_player') {
       const p = body.payload as AiCreatePlayerPayload;
-      const fullName = String(p.fullName || '').trim();
+      const fullName = formatPersonName(p.fullName);
       if (!fullName) return NextResponse.json({ error: 'Falta el nombre del alumno' }, { status: 400 });
 
       const birthDate =
@@ -151,7 +158,7 @@ export async function POST(request: Request) {
       const category =
         p.category ||
         (ageNum !== null ? (ageNum < 12 ? 'nino' : ageNum < 18 ? 'adolescente' : 'adulto') : 'adolescente');
-      const position = String(p.position || 'Por definir').trim() || 'Por definir';
+      const position = formatPositionLabel(p.position);
       const dominantFoot = p.dominantFoot || 'por_definir';
       const modality = p.modality || 'group';
       const weeklyAmount = Number(p.weeklyAmount) || Number(academy.default_weekly_fee) || 50;
@@ -163,7 +170,7 @@ export async function POST(request: Request) {
       // Tutor / Familia
       const phone = String(p.guardianPhone || '').trim();
       const digits = phone.replace(/\D/g, '');
-      const guardianName = String(p.guardianName || '').trim() || `Familia ${fullName}`;
+      const guardianName = formatPersonName(p.guardianName) || `Familia ${fullName}`;
       let guardianId: string | null = null;
 
       if (digits.length >= 7) {
@@ -304,11 +311,11 @@ export async function POST(request: Request) {
       }
 
       const playerUpdates: Record<string, unknown> = { updated_at: new Date().toISOString() };
-      if (p.fullName) playerUpdates.full_name = String(p.fullName).trim();
+      if (p.fullName) playerUpdates.full_name = formatPersonName(p.fullName);
       if (p.category && ['nino', 'adolescente', 'adulto'].includes(p.category)) {
         playerUpdates.category = p.category;
       }
-      if (p.position) playerUpdates.position = String(p.position).trim();
+      if (p.position) playerUpdates.position = formatPositionLabel(p.position);
       if (
         p.dominantFoot &&
         ['derecho', 'izquierdo', 'ambidiestro', 'por_definir'].includes(p.dominantFoot)
@@ -323,7 +330,7 @@ export async function POST(request: Request) {
         playerUpdates.weight_kg = Number(p.weightKg);
       }
       if (p.uniformSize !== undefined) {
-        playerUpdates.uniform_size = String(p.uniformSize || '').trim() || null;
+        playerUpdates.uniform_size = formatUniformSize(p.uniformSize);
       }
       if (
         p.uniformStatus &&
@@ -494,7 +501,7 @@ export async function POST(request: Request) {
     // 5. CREAR HORARIO
     if (type === 'create_schedule') {
       const p = body.payload as AiCreateSchedulePayload;
-      const title = String(p.title || '').trim();
+      const title = capitalizeFirst(p.title);
       if (!title || !p.startTime || !p.endTime) {
         return NextResponse.json({ error: 'Faltan datos del horario' }, { status: 400 });
       }
@@ -508,7 +515,7 @@ export async function POST(request: Request) {
           day_of_week: Math.min(7, Math.max(1, Number(p.dayOfWeek) || 1)),
           start_time: p.startTime,
           end_time: p.endTime,
-          location: p.location?.trim() || null,
+          location: capitalizeFirst(p.location) || null,
         })
         .select('id')
         .single();
@@ -533,8 +540,8 @@ export async function POST(request: Request) {
     // 6. GUARDAR RUTINA / ESTRATEGIA (Semilla Etapa 2)
     if (type === 'create_routine') {
       const p = body.payload as AiCreateRoutinePayload;
-      const title = String(p.title || '').trim();
-      const description = String(p.description || '').trim();
+      const title = capitalizeFirst(p.title);
+      const description = capitalizeFirst(p.description);
       if (!title || !description) {
         return NextResponse.json(
           { error: 'Falta título o descripción de la rutina.' },
@@ -560,12 +567,12 @@ export async function POST(request: Request) {
         academy_id: academy.id,
         title,
         category: validCat,
-        age_group: String(p.ageGroup || 'General').trim() || 'General',
+        age_group: capitalizeFirst(p.ageGroup) || 'General',
         duration_min: Math.max(1, Number(p.durationMin) || 20),
         description,
         video_url: p.videoUrl?.trim() || null,
         visibility,
-        results_note: p.resultsNote?.trim() || null,
+        results_note: capitalizeFirst(p.resultsNote) || null,
       });
 
       if (rErr) {

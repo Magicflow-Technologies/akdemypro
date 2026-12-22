@@ -8,6 +8,7 @@ import {
   getIsoDayOfWeek,
   getTodayLimaISO,
 } from '@/lib/dates';
+import { formatPersonName, formatPositionLabel, formatUniformSize } from '@/lib/format';
 
 interface IncomingPlayerItem {
   fullName: string;
@@ -63,8 +64,8 @@ export async function POST(
     }
 
     const guardianName = body.isSelfPlayer
-      ? String(validPlayers[0].fullName).trim()
-      : String(body.guardianName || '').trim();
+      ? formatPersonName(validPlayers[0].fullName)
+      : formatPersonName(body.guardianName);
 
     if (!guardianName) {
       return NextResponse.json(
@@ -128,10 +129,10 @@ export async function POST(
 
     // 3. Dar de alta cada jugador enviado en el formulario
     for (const item of validPlayers) {
-      const fullName = String(item.fullName).trim();
+      const fullName = formatPersonName(item.fullName);
       const birthDate = item.birthDate?.trim() || null;
       const category = item.category || inferCategoryFromAge(birthDate || undefined);
-      const position = String(item.position || '').trim() || 'Por definir';
+      const position = formatPositionLabel(item.position);
       const requestedFoot = item.dominantFoot || 'por_definir';
       const heightCm =
         item.heightCm !== undefined && item.heightCm !== null && String(item.heightCm).trim() !== ''
@@ -141,7 +142,7 @@ export async function POST(
         item.weightKg !== undefined && item.weightKg !== null && String(item.weightKg).trim() !== ''
           ? Number(item.weightKg)
           : null;
-      const uniformSize = String(item.uniformSize || '').trim() || null;
+      const uniformSize = formatUniformSize(item.uniformSize);
       const requestUniform = Boolean(item.requestUniform);
       const modality = item.modality || 'group';
 

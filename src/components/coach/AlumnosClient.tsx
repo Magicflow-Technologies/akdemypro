@@ -25,6 +25,7 @@ import {
 } from '@/lib/dates';
 import { getAppBaseUrl } from '@/lib/supabase/config';
 import { buildWelcomeWhatsAppUrl } from '@/lib/whatsapp';
+import { formatCategoryLabel, formatPositionLabel } from '@/lib/format';
 import type { Academy, Modality, PlayerCategory, UniformStatus, DominantFoot } from '@/types/database';
 
 export interface EnrichedPlayer {
@@ -338,7 +339,7 @@ export function AlumnosClient({
                     </div>
                     <p className="text-xs text-slate-500 truncate mt-0.5">
                       {age ? `${age} años · ` : ''}
-                      <span className="capitalize">{p.category}</span> · {p.position}
+                      {formatCategoryLabel(p.category)} · {formatPositionLabel(p.position)}
                     </p>
                     <p className="text-[11px] text-slate-400 truncate mt-0.5">
                       {p.modality === 'private'

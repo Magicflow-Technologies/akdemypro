@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getCoachContextForApi } from '@/lib/academy-server';
 import { invalidateAcademySnapshot } from '@/lib/academy-snapshot';
+import { capitalizeFirst } from '@/lib/format';
 
 export async function POST(request: Request) {
   try {
@@ -12,12 +13,12 @@ export async function POST(request: Request) {
       .from('training_schedules')
       .insert({
         academy_id: ctx.academy.id,
-        title: String(body.title || '').trim(),
+        title: capitalizeFirst(body.title),
         modality: body.modality || 'group',
         day_of_week: Number(body.dayOfWeek) || 1,
         start_time: body.startTime,
         end_time: body.endTime,
-        location: String(body.location || '').trim() || null,
+        location: capitalizeFirst(body.location) || null,
       })
       .select('id')
       .single();

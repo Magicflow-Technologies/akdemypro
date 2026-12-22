@@ -26,6 +26,12 @@ import {
   getDayLabel,
 } from '@/lib/dates';
 import { buildParentReceiptWhatsAppUrl } from '@/lib/whatsapp';
+import {
+  formatCategoryLabel,
+  formatDominantFootLabel,
+  formatPaymentMethodLabel,
+  formatPositionLabel,
+} from '@/lib/format';
 import { ProgressRadarChart } from '@/components/coach/ProgressRadarChart';
 import type { EvaluationRecord, UniformStatus } from '@/types/database';
 
@@ -227,12 +233,10 @@ export function PortalDashboard({
               <h1 className="text-lg font-extrabold text-slate-900 truncate">{player.full_name}</h1>
               <p className="text-xs text-slate-500">
                 {age ? `${age} años · ` : ''}
-                <span className="capitalize">{player.category}</span> · {player.position}
+                {formatCategoryLabel(player.category)} · {formatPositionLabel(player.position)}
               </p>
               <p className="text-[11px] text-slate-400 mt-0.5">
-                <span className="capitalize">
-                  Perfil: {player.dominant_foot === 'por_definir' ? 'Por definir' : player.dominant_foot}
-                </span>
+                Perfil: {formatDominantFootLabel(player.dominant_foot)}
                 {player.height_cm ? ` · ${player.height_cm} cm` : ''}
                 {player.weight_kg ? ` · ${player.weight_kg} kg` : ''}
               </p>
@@ -563,7 +567,7 @@ export function PortalDashboard({
                 >
                   <span className="text-slate-600">
                     {formatFullDate(pay.paid_at)} ·{' '}
-                    <span className="uppercase font-bold">{pay.method}</span>
+                    <span className="font-bold">{formatPaymentMethodLabel(pay.method)}</span>
                   </span>
                   <span className="font-bold text-emerald-700">
                     {formatCurrencyPEN(pay.amount)}

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getCoachContextForApi, invalidateWeeklyChargesCache } from '@/lib/academy-server';
 import { invalidateAcademySnapshot } from '@/lib/academy-snapshot';
+import { formatPersonName, formatPositionLabel, formatUniformSize } from '@/lib/format';
 
 export async function PATCH(
   request: Request,
@@ -16,10 +17,10 @@ export async function PATCH(
     const body = await request.json();
 
     const playerUpdates: Record<string, unknown> = {};
-    if (body.full_name !== undefined) playerUpdates.full_name = String(body.full_name).trim();
+    if (body.full_name !== undefined) playerUpdates.full_name = formatPersonName(body.full_name);
     if (body.birth_date !== undefined) playerUpdates.birth_date = body.birth_date || null;
     if (body.category !== undefined) playerUpdates.category = body.category;
-    if (body.position !== undefined) playerUpdates.position = String(body.position || 'Por definir').trim();
+    if (body.position !== undefined) playerUpdates.position = formatPositionLabel(body.position);
     if (body.dominant_foot !== undefined) playerUpdates.dominant_foot = body.dominant_foot;
     if (body.height_cm !== undefined) {
       const val = String(body.height_cm ?? '').trim();
@@ -29,7 +30,7 @@ export async function PATCH(
       const val = String(body.weight_kg ?? '').trim();
       playerUpdates.weight_kg = val === '' ? null : Number(val);
     }
-    if (body.uniform_size !== undefined) playerUpdates.uniform_size = String(body.uniform_size || '').trim() || null;
+    if (body.uniform_size !== undefined) playerUpdates.uniform_size = formatUniformSize(body.uniform_size);
 
     if (Object.keys(playerUpdates).length > 0) {
       let { error: pErr } = await ctx.supabase

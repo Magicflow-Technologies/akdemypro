@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getCoachContextForApi } from '@/lib/academy-server';
 import { invalidateAcademySnapshot } from '@/lib/academy-snapshot';
+import { capitalizeFirst } from '@/lib/format';
 
 export async function POST(request: Request) {
   try {
@@ -10,8 +11,8 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json();
-    const title = String(body.title || '').trim();
-    const description = String(body.description || '').trim();
+    const title = capitalizeFirst(body.title);
+    const description = capitalizeFirst(body.description);
 
     if (!title || !description) {
       return NextResponse.json(
@@ -26,12 +27,12 @@ export async function POST(request: Request) {
         academy_id: ctx.academy.id,
         title,
         category: body.category || 'tecnica',
-        age_group: String(body.ageGroup || 'General').trim() || 'General',
+        age_group: capitalizeFirst(body.ageGroup) || 'General',
         duration_min: Math.max(1, Number(body.durationMin) || 20),
         description,
         video_url: String(body.videoUrl || '').trim() || null,
         visibility: body.visibility === 'public' ? 'public' : 'private',
-        results_note: String(body.resultsNote || '').trim() || null,
+        results_note: capitalizeFirst(body.resultsNote) || null,
       })
       .select('*')
       .single();
