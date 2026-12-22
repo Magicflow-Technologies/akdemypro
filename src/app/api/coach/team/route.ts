@@ -90,11 +90,20 @@ export async function POST(request: Request) {
     };
 
     const fullName = formatPersonName(body.fullName);
-    const email = String(body.email || '').trim().toLowerCase();
+    const identifier = String(body.email || '').trim().toLowerCase();
     const password = String(body.password || '');
 
-    if (!fullName || !email || !email.includes('@')) {
-      return NextResponse.json({ error: 'Ingresa nombre y correo válido' }, { status: 400 });
+    const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier);
+    const isUsername = /^[a-z0-9._-]{3,40}$/.test(identifier);
+
+    if (!fullName || (!isEmail && !isUsername)) {
+      return NextResponse.json(
+        {
+          error:
+            'Ingresa un correo válido o un nombre de usuario (3 a 40 caracteres, sin espacios; letras, números, punto, guion o guion bajo).',
+        },
+        { status: 400 }
+      );
     }
     if (password.length < 6) {
       return NextResponse.json(
@@ -106,12 +115,12 @@ export async function POST(request: Request) {
     const { data: existingUser } = await ctx.supabase
       .from('users')
       .select('id')
-      .eq('email', email)
+      .eq('email', identifier)
       .maybeSingle();
 
     if (existingUser) {
       return NextResponse.json(
-        { error: 'Ese correo ya está registrado en AKdemypro. Usa otro correo.' },
+        { error: 'Ese correo o usuario ya está registrado en AKdemypro. Elige otro.' },
         { status: 409 }
       );
     }
@@ -120,7 +129,7 @@ export async function POST(request: Request) {
     const { data: createdUser, error: uErr } = await ctx.supabase
       .from('users')
       .insert({
-        email,
+        email: identifier,
         password_hash: hashPassword(password),
         full_name: fullName,
         role: 'coach',

@@ -401,7 +401,7 @@ export function TeamManagerSection({ academyName }: { academyName: string }) {
                     ¡{createdCredentials.name} agregado!
                   </h4>
                   <p className="text-xs text-slate-500 mt-1">
-                    Ya puede iniciar sesión en AKdemypro con su correo y clave.
+                    Ya puede iniciar sesión en AKdemypro con su usuario/correo y clave.
                   </p>
                 </div>
                 <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3.5 text-left text-xs space-y-1">
@@ -409,7 +409,7 @@ export function TeamManagerSection({ academyName }: { academyName: string }) {
                     <strong>Enlace:</strong> {getAppBaseUrl()}/login
                   </p>
                   <p>
-                    <strong>Correo:</strong> {createdCredentials.email}
+                    <strong>Usuario / Correo:</strong> {createdCredentials.email}
                   </p>
                   <p>
                     <strong>Contraseña:</strong> {createdCredentials.password}
@@ -418,7 +418,7 @@ export function TeamManagerSection({ academyName }: { academyName: string }) {
                 <a
                   href={buildWhatsAppLink(
                     '',
-                    `¡Hola ${createdCredentials.name}! Ya tienes acceso a *${academyName}* en *AKdemypro* ⚽:\n\n🔗 ${getAppBaseUrl()}/login\n📧 Correo: ${createdCredentials.email}\n🔑 Contraseña: ${createdCredentials.password}\n\n¡Nos vemos en cancha! 🙌`
+                    `¡Hola ${createdCredentials.name}! Ya tienes acceso a *${academyName}* en *AKdemypro* ⚽:\n\n🔗 ${getAppBaseUrl()}/login\n👤 Usuario/Correo: ${createdCredentials.email}\n🔑 Contraseña: ${createdCredentials.password}\n\n¡Nos vemos en cancha! 🙌`
                   )}
                   target="_blank"
                   rel="noreferrer"
@@ -449,13 +449,15 @@ export function TeamManagerSection({ academyName }: { academyName: string }) {
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-xs font-semibold text-slate-700">Correo *</label>
+                    <label className="text-xs font-semibold text-slate-700">Correo o Usuario *</label>
                     <input
-                      type="email"
+                      type="text"
                       required
+                      autoCapitalize="none"
+                      autoCorrect="off"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="profe2@academia.pe"
+                      placeholder="profe.diego o correo@academia.pe"
                       className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"
                     />
                   </div>

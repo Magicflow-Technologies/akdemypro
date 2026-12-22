@@ -10,7 +10,10 @@ export async function POST(request: Request) {
     const password = body.password || '';
 
     if (!email || !password) {
-      return NextResponse.json({ error: 'Ingresa tu correo y contraseña' }, { status: 400 });
+      return NextResponse.json(
+        { error: 'Ingresa tu correo o usuario y contraseña' },
+        { status: 400 }
+      );
     }
 
     const admin = createAdminSupabaseClient();
@@ -28,7 +31,10 @@ export async function POST(request: Request) {
     }
 
     if (!user || !user.active || !verifyPassword(password, user.password_hash)) {
-      return NextResponse.json({ error: 'Correo o contraseña incorrectos' }, { status: 401 });
+      return NextResponse.json(
+        { error: 'Usuario/correo o contraseña incorrectos' },
+        { status: 401 }
+      );
     }
 
     const token = await signCoachSession(user.id, user.email);
