@@ -3,6 +3,7 @@ import { ensureWeeklyChargesForAcademy } from '@/lib/academy-server';
 import type {
   AttendanceStatus,
   EvaluationRecord,
+  ExpenseRecord,
   Guardian,
   PaymentCharge,
   PaymentRecord,
@@ -42,6 +43,7 @@ export interface AcademySnapshot {
   recentSessions: SnapshotSession[];
   charges: PaymentCharge[];
   payments: PaymentRecord[];
+  expenses: ExpenseRecord[];
   evaluations: EvaluationRecord[];
   routines: RoutineRecord[];
 }
@@ -74,6 +76,7 @@ function fetchAndStoreSnapshot(academyId: string): Promise<AcademySnapshot> {
       sessionsRes,
       chargesRes,
       paymentsRes,
+      expensesRes,
       evalsRes,
       routinesRes,
     ] = await Promise.all([
@@ -112,13 +115,20 @@ function fetchAndStoreSnapshot(academyId: string): Promise<AcademySnapshot> {
         .select('*')
         .eq('academy_id', academyId)
         .order('due_date', { ascending: true })
-        .limit(120),
+        .limit(150),
       supabase
         .from('payments')
         .select('*')
         .eq('academy_id', academyId)
         .order('paid_at', { ascending: false })
-        .limit(40),
+        .limit(150),
+      supabase
+        .from('expenses')
+        .select('*')
+        .eq('academy_id', academyId)
+        .order('expense_date', { ascending: false })
+        .order('created_at', { ascending: false })
+        .limit(150),
       supabase
         .from('evaluations')
         .select('*')
@@ -182,6 +192,7 @@ function fetchAndStoreSnapshot(academyId: string): Promise<AcademySnapshot> {
       recentSessions,
       charges: (chargesRes.data as PaymentCharge[]) || [],
       payments: (paymentsRes.data as PaymentRecord[]) || [],
+      expenses: (expensesRes.error ? [] : (expensesRes.data as ExpenseRecord[])) || [],
       evaluations: (evalsRes.data as EvaluationRecord[]) || [],
       routines: (routinesRes.error ? [] : (routinesRes.data as RoutineRecord[])) || [],
     };

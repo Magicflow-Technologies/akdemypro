@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { requireCoachAcademy } from '@/lib/academy-server';
 import { getAcademySnapshot } from '@/lib/academy-snapshot';
+import { computeAcademyFinanceSummary } from '@/lib/finance-metrics';
 import { canAccessPaymentsTab } from '@/lib/permissions';
 import { getCurrentWeekWindow, getTodayLimaISO, daysBetween } from '@/lib/dates';
 import {
@@ -8,6 +9,7 @@ import {
   type ChargeRow,
   type PaymentHistoryRow,
 } from '@/components/coach/PagosClient';
+import type { ExpenseRow } from '@/components/coach/FinanceAdminSection';
 
 export const dynamic = 'force-dynamic';
 
@@ -77,6 +79,22 @@ export default async function PagosPage() {
     .filter((c) => (c.status === 'pending' || c.status === 'partial') && c.dueDate >= todayISO)
     .reduce((sum, c) => sum + c.amount, 0);
 
+  const expenses: ExpenseRow[] = permissions.view_revenue
+    ? snap.expenses.map((ex) => ({
+        id: ex.id,
+        title: ex.title,
+        category: ex.category,
+        amount: Number(ex.amount),
+        method: ex.method,
+        expenseDate: ex.expense_date,
+        notes: ex.notes,
+      }))
+    : [];
+
+  const financeSummary = permissions.view_revenue
+    ? computeAcademyFinanceSummary(snap, todayISO)
+    : null;
+
   return (
     <PagosClient
       academy={academy}
@@ -84,6 +102,8 @@ export default async function PagosPage() {
       todayISO={todayISO}
       charges={permissions.view_debts || permissions.register_payments ? charges : []}
       payments={permissions.view_revenue ? payments : []}
+      expenses={expenses}
+      financeSummary={financeSummary}
       players={snap.players.map((p) => ({ id: p.id, full_name: p.full_name }))}
       collectedThisWeek={permissions.view_revenue ? collectedThisWeek : 0}
       pendingUpcomingTotal={permissions.view_debts || permissions.register_payments ? pendingUpcomingTotal : 0}

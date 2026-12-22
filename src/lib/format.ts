@@ -100,6 +100,29 @@ export function formatPositionLabel(position: string | null | undefined): string
   return capitalizeFirst(clean);
 }
 
+export function formatExpenseCategoryLabel(category: string | null | undefined): string {
+  switch ((category || '').toLowerCase()) {
+    case 'cancha':
+      return 'Alquiler de cancha';
+    case 'material':
+      return 'Material deportivo';
+    case 'profesores':
+      return 'Pago a profesores';
+    case 'uniformes':
+      return 'Uniformes / Indumentaria';
+    case 'marketing':
+      return 'Marketing y publicidad';
+    case 'transporte':
+      return 'Transporte';
+    case 'servicios':
+      return 'Servicios / Agua / Luz';
+    case 'otro':
+      return 'Otros gastos';
+    default:
+      return capitalizeFirst(category) || 'Otros gastos';
+  }
+}
+
 /**
  * Normaliza cada línea de "details" devuelta por DeepSeek para garantizar
  * uniformidad visual ("Categoría: adulto" -> "Categoría: Adulto").
@@ -139,6 +162,14 @@ export function formatAiDetailLine(line: string): string {
     privada_rutina: 'Privada',
     public: 'Pública',
     pública: 'Pública',
+    cancha: 'Alquiler de cancha',
+    material: 'Material deportivo',
+    profesores: 'Pago a profesores',
+    uniformes: 'Uniformes / Indumentaria',
+    marketing: 'Marketing y publicidad',
+    transporte: 'Transporte',
+    servicios: 'Servicios / Agua / Luz',
+    otro: 'Otros gastos',
   };
 
   if (mapped[lowerVal]) {

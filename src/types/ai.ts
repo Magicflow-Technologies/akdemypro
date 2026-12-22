@@ -1,5 +1,6 @@
 export type AiActionType =
   | 'register_payment'
+  | 'create_expense'
   | 'create_player'
   | 'update_player'
   | 'record_evaluation'
@@ -12,6 +13,23 @@ export interface AiRegisterPaymentPayload {
   chargeId?: string | null;
   amount: number;
   method: 'yape' | 'plin' | 'cash' | 'transfer';
+  notes?: string;
+}
+
+export interface AiCreateExpensePayload {
+  title: string;
+  category:
+    | 'cancha'
+    | 'material'
+    | 'profesores'
+    | 'uniformes'
+    | 'marketing'
+    | 'transporte'
+    | 'servicios'
+    | 'otro';
+  amount: number;
+  method: 'yape' | 'plin' | 'cash' | 'transfer';
+  expenseDate?: string;
   notes?: string;
 }
 
@@ -99,6 +117,7 @@ export interface AiProposedAction {
   details: string[];
   payload:
     | AiRegisterPaymentPayload
+    | AiCreateExpensePayload
     | AiCreatePlayerPayload
     | AiUpdatePlayerPayload
     | AiRecordEvaluationPayload

@@ -42,21 +42,28 @@ interface SpeechRecognitionLike {
 
 type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
 
-const QUICK_PROMPTS = [
-  '¿Quiénes me deben esta semana?',
+const BASE_QUICK_PROMPTS = [
   'Cambia a Mateo a extremo y pierna zurda',
   'Guarda esta rutina de definición Sub-14: control orientado y remate cruzado, 20 min, privada',
-  'Registra que Mateo pagó S/ 50 por Yape',
+];
+
+const FINANCE_QUICK_PROMPTS = [
+  '¿Quiénes me deben esta semana?',
+  'Registra gasto de S/ 120 en alquiler de cancha por Yape',
+  'Analiza mis ingresos y gastos del mes y dame consejos para ganar más',
 ];
 
 const WELCOME_MSG: AiChatMessage = {
   id: 'welcome',
   role: 'assistant',
   content:
-    '¡Hola profe! Pulsa el micrófono para dictar (podrás revisar el texto antes de enviar) o escribe: pagos, alumnos nuevos, editar fichas/precios, stats, asistencia, horarios o guardar rutinas.',
+    '¡Hola profe! Pulsa el micrófono para dictar (podrás revisar el texto antes de enviar) o escribe: pagos, gastos, alumnos, editar fichas, stats, asistencia, horarios, rutinas o consejos financieros.',
 };
 
-export function AiAssistantWidget() {
+export function AiAssistantWidget({ canViewRevenue = false }: { canViewRevenue?: boolean }) {
+  const quickPrompts = canViewRevenue
+    ? [...FINANCE_QUICK_PROMPTS, BASE_QUICK_PROMPTS[0]]
+    : BASE_QUICK_PROMPTS;
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<AiChatMessage[]>([WELCOME_MSG]);
@@ -423,7 +430,7 @@ export function AiAssistantWidget() {
 
               {messages.length === 1 && (
                 <div className="flex flex-wrap gap-1.5 pt-1">
-                  {QUICK_PROMPTS.map((qp) => (
+                  {quickPrompts.map((qp) => (
                     <button
                       key={qp}
                       type="button"

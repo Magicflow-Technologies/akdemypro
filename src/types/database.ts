@@ -172,3 +172,26 @@ export interface RoutineRecord {
   results_note: string | null;
   created_at: string;
 }
+
+export type ExpenseCategory =
+  | 'cancha'
+  | 'material'
+  | 'profesores'
+  | 'uniformes'
+  | 'marketing'
+  | 'transporte'
+  | 'servicios'
+  | 'otro';
+
+export interface ExpenseRecord {
+  id: string;
+  academy_id: string;
+  title: string;
+  category: ExpenseCategory;
+  amount: number;
+  method: PaymentMethod;
+  expense_date: string;
+  notes: string | null;
+  created_by: string | null;
+  created_at: string;
+}

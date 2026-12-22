@@ -50,8 +50,8 @@ const PERMISSION_ITEMS: { key: PermissionKey; label: string; desc: string }[] = 
   },
   {
     key: 'view_revenue',
-    label: 'Ver ingresos totales',
-    desc: 'Ver caja cobrada de la semana e historial de ingresos recibidos.',
+    label: 'Ver ingresos, gastos y finanzas',
+    desc: 'Ver caja cobrada, registrar gastos/salidas, métricas de utilidad y Asesor Financiero IA.',
   },
   {
     key: 'view_fees',

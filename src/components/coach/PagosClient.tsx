@@ -13,11 +13,17 @@ import {
   Loader2,
   CheckCircle2,
   ExternalLink,
+  BarChart3,
 } from 'lucide-react';
 import { formatCurrencyPEN, formatFullDate } from '@/lib/dates';
 import { formatPaymentMethodLabel } from '@/lib/format';
 import { buildPaymentReminderWhatsAppUrl } from '@/lib/whatsapp';
 import { RegisterPaymentModal, type ChargeToPay } from '@/components/coach/RegisterPaymentModal';
+import {
+  FinanceAdminSection,
+  type ExpenseRow,
+} from '@/components/coach/FinanceAdminSection';
+import type { AcademyFinanceSummary } from '@/lib/finance-metrics';
 import type { Academy } from '@/types/database';
 import type { MemberPermissions } from '@/lib/permissions';
 
@@ -54,6 +60,8 @@ interface PagosClientProps {
   todayISO: string;
   charges: ChargeRow[];
   payments: PaymentHistoryRow[];
+  expenses: ExpenseRow[];
+  financeSummary: AcademyFinanceSummary | null;
   players: { id: string; full_name: string }[];
   collectedThisWeek: number;
   pendingUpcomingTotal: number;
@@ -66,12 +74,15 @@ export function PagosClient({
   todayISO,
   charges,
   payments,
+  expenses,
+  financeSummary,
   players,
   collectedThisWeek,
   pendingUpcomingTotal,
   overdueTotal,
 }: PagosClientProps) {
   const router = useRouter();
+  const [activeTab, setActiveTab] = useState<'cobros' | 'finanzas'>('cobros');
   const [groupByFamily, setGroupByFamily] = useState(false);
   const [showPaid, setShowPaid] = useState(false);
   const [payingCharges, setPayingCharges] = useState<ChargeToPay[] | null>(null);
@@ -162,10 +173,10 @@ export function PagosClient({
     <div className="space-y-5">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold text-slate-900">Pagos y Caja</h1>
-          <p className="text-xs text-slate-500">Control semanal · Yape, Plin, Efectivo</p>
+          <h1 className="text-2xl font-extrabold text-slate-900">Pagos y Finanzas</h1>
+          <p className="text-xs text-slate-500">Cobros, gastos, balance y asesor IA</p>
         </div>
-        {players.length > 0 && permissions.register_payments && (
+        {players.length > 0 && permissions.register_payments && activeTab === 'cobros' && (
           <button
             type="button"
             onClick={() => setShowExtraModal(true)}
@@ -176,6 +187,45 @@ export function PagosClient({
           </button>
         )}
       </div>
+
+      {/* Sub-tabs: Cobros | Gastos y Balance IA (solo para quien ve ingresos) */}
+      {permissions.view_revenue && financeSummary && (
+        <div className="inline-flex bg-white border border-slate-200 p-1 rounded-2xl w-full sm:w-auto">
+          <button
+            type="button"
+            onClick={() => setActiveTab('cobros')}
+            className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition ${
+              activeTab === 'cobros'
+                ? 'bg-slate-900 text-white shadow-xs'
+                : 'text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            <Wallet className="w-3.5 h-3.5" />
+            Cobros a Alumnos
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('finanzas')}
+            className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition ${
+              activeTab === 'finanzas'
+                ? 'bg-emerald-600 text-white shadow-xs'
+                : 'text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            <BarChart3 className="w-3.5 h-3.5" />
+            Gastos, Balance e IA
+          </button>
+        </div>
+      )}
+
+      {activeTab === 'finanzas' && permissions.view_revenue && financeSummary ? (
+        <FinanceAdminSection
+          todayISO={todayISO}
+          financeSummary={financeSummary}
+          expenses={expenses}
+        />
+      ) : (
+        <>
 
       {/* KPIs semanales según permisos */}
       <div
@@ -487,6 +537,8 @@ export function PagosClient({
             ))}
           </div>
         </section>
+      )}
+        </>
       )}
 
       {/* Modal Cobrar */}

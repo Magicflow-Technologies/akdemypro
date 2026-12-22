@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getCoachContextForApi } from '@/lib/academy-server';
 import { getAcademySnapshot } from '@/lib/academy-snapshot';
+import { computeAcademyFinanceSummary } from '@/lib/finance-metrics';
 import { getDayLabel, getIsoDayOfWeek, getTodayLimaISO } from '@/lib/dates';
 import { formatAiDetailLine, capitalizeFirst } from '@/lib/format';
 import type { AiProposedAction } from '@/types/ai';
@@ -99,10 +100,18 @@ export async function POST(request: Request) {
       };
     });
 
-    const totalRevenueThisMonth = perms.view_revenue
-      ? snap.payments
-          .filter((pay) => pay.paid_at.slice(0, 7) === todayISO.slice(0, 7))
-          .reduce((sum, pay) => sum + Number(pay.amount), 0)
+    const financeContext = perms.view_revenue
+      ? {
+          summary: computeAcademyFinanceSummary(snap, todayISO),
+          recentExpenses: snap.expenses.slice(0, 15).map((e) => ({
+            id: e.id,
+            title: e.title,
+            category: e.category,
+            amount: Number(e.amount),
+            method: e.method,
+            date: e.expense_date,
+          })),
+        }
       : null;
 
     const compactRoutines = snap.routines.slice(0, 30).map((r) => ({
@@ -127,13 +136,18 @@ export async function POST(request: Request) {
       playerIds: s.playerIds,
     }));
 
-    const systemPrompt = `Eres el asistente inteligente de AKdemypro para "${ctx.account.full_name}" de la academia "${academy.name}" (Perú, moneda Soles S/).
+    const systemPrompt = `Eres el asistente inteligente y asesor financiero de AKdemypro para "${ctx.account.full_name}" de la academia "${academy.name}" (Perú, moneda Soles S/).
 Fecha actual en Perú: ${todayISO} (${getDayLabel(todayDow)}, día ${todayDow} donde 1=Lunes..7=Domingo).
 ${perms.view_fees ? `Tarifa semanal base de la academia: S/ ${academy.default_weekly_fee}. Tarifa uniforme: S/ ${academy.default_uniform_fee}.` : 'IMPORTANTE: Este profesor NO tiene permiso para ver ni modificar tarifas ni montos.'}
-${perms.view_revenue && totalRevenueThisMonth !== null ? `Ingresos cobrados del mes actual (últimos 40 pagos): S/ ${totalRevenueThisMonth}.` : 'IMPORTANTE: Este profesor NO tiene permiso para ver ingresos totales ni dinero de la caja.'}
+${
+  perms.view_revenue && financeContext
+    ? `RESUMEN FINANCIERO REAL DE LA ACADEMIA (JSON):
+${JSON.stringify(financeContext)}`
+    : 'IMPORTANTE: Este profesor NO tiene permiso para ver ingresos totales, gastos, balance ni pedir asesoría financiera.'
+}
 
 PERMISOS EXACTOS DE ESTE USUARIO (RESPETAR ESTRICTAMENTE):
-- Ver ingresos totales: ${perms.view_revenue ? 'SÍ' : 'NO'}
+- Ver ingresos totales, gastos, balance y asesoría financiera: ${perms.view_revenue ? 'SÍ' : 'NO'}
 - Ver/editar tarifas: ${perms.view_fees ? 'SÍ' : 'NO'}
 - Ver deudas de alumnos: ${perms.view_debts ? 'SÍ' : 'NO'}
 - Registrar cobros/pagos: ${perms.register_payments ? 'SÍ' : 'NO'}
@@ -147,22 +161,22 @@ HORARIOS: ${JSON.stringify(compactSchedules)}
 RUTINAS GUARDADAS: ${JSON.stringify(compactRoutines)}
 
 REGLAS CRÍTICAS:
-1. Responde SIEMPRE en español natural, directo, cordial y breve (máximo 3 líneas en "reply").
+1. Responde SIEMPRE en español natural, directo y cordial. Si es una acción o consulta simple, máximo 3 líneas en "reply". Si el usuario pide recomendaciones financieras, análisis de rentabilidad, cómo aumentar ventas o en qué invertir (y tiene permiso SÍ), puedes responder con hasta 6–8 líneas concretas citando sus números reales en S/ (sin inventar datos) y deja "action": null.
 2. UNIFORMIDAD VISUAL OBLIGATORIA en "details" y textos:
    - Nombres propios siempre con Inicial Mayúscula (ej. "Maycol Quicaño Quispe").
-   - Todos los valores en "details" deben empezar con Mayúscula y buena ortografía en español: Categoría ("Niño", "Adolescente", "Adulto"), Pierna hábil ("Derecho", "Izquierdo", "Ambidiestro", "Por definir"), Posición ("Extremo", "Delantero", "Arquero"...), Modalidad ("Grupal", "Personalizado (1 a 1)", "Grupal + Personalizado"), Método ("Yape", "Plin", "Efectivo", "Transferencia"), Visibilidad ("Privada", "Pública").
+   - Todos los valores en "details" deben empezar con Mayúscula y buena ortografía en español: Categoría ("Niño", "Adolescente", "Adulto", o en gastos "Alquiler de cancha", "Material deportivo", "Pago a profesores", "Uniformes / Indumentaria", "Marketing y publicidad", "Transporte", "Servicios / Agua / Luz", "Otros gastos"), Pierna hábil ("Derecho", "Izquierdo", "Ambidiestro", "Por definir"), Posición ("Extremo", "Delantero", "Arquero"...), Modalidad ("Grupal", "Personalizado (1 a 1)", "Grupal + Personalizado"), Método ("Yape", "Plin", "Efectivo", "Transferencia"), Visibilidad ("Privada", "Pública").
 3. Debes responder EXCLUSIVAMENTE con un objeto JSON válido con esta estructura exacta:
 {
-  "reply": "texto breve para el entrenador",
+  "reply": "texto para el entrenador",
   "action": null | {
-    "type": "register_payment" | "create_player" | "update_player" | "record_evaluation" | "record_attendance" | "create_schedule" | "create_routine",
-    "summary": "Título corto de la acción (ej. Actualizar Ficha del Jugador)",
+    "type": "register_payment" | "create_expense" | "create_player" | "update_player" | "record_evaluation" | "record_attendance" | "create_schedule" | "create_routine",
+    "summary": "Título corto de la acción (ej. Registrar Gasto / Salida)",
     "details": ["Lista corta de líneas legibles para que el entrenador confirme"],
     "payload": { ... }
   }
 }
-3. Si el entrenador solo hace una CONSULTA (ej. "¿quiénes deben?", "¿qué clases tengo hoy?", "¿qué rutinas tengo para Sub-14?"), responde usando los datos reales y deja "action": null.
-4. Si el entrenador dicta una ACCIÓN (pago, alumno nuevo, editar ficha/tarifa, evaluación/stats, asistencia, horario o guardar rutina/estrategia):
+4. Si el entrenador solo hace una CONSULTA o pide ASESORÍA FINANCIERA (ej. "¿quiénes deben?", "¿cuánto gané este mes?", "¿cómo aumento ventas?", "¿dónde puedo ahorrar?"), responde usando los datos reales y deja "action": null.
+5. Si el entrenador dicta una ACCIÓN (pago, gasto/salida, alumno nuevo, editar ficha/tarifa, evaluación/stats, asistencia, horario o guardar rutina/estrategia):
    - Haz coincidencia fonética inteligente con los nombres de ALUMNOS (ej. "Maycol" -> "Michael", "Mateo" -> "Mateo Rojas").
    - Si hay AMBIGÜEDAD entre 2 alumnos (ej. dos hermanos sin especificar cuál) o falta un dato OBLIGATORIO, NO inventes: pon "action": null y pregunta exactamente lo que falta en "reply".
    - Cuando tengas los datos suficientes, genera "action" para que el entrenador toque "Confirmar".
@@ -171,6 +185,10 @@ ESQUEMAS DE "payload" POR TIPO DE ACCIÓN:
 A) "register_payment":
    { "playerId": "uuid_real", "chargeId": "uuid_del_cobro_pendiente_o_null", "amount": 50, "method": "yape"|"plin"|"cash"|"transfer", "notes": "opcional" }
    - Si dice "pagó completo" o "su pensión", usa el monto del pendingCharge más antiguo (o weeklyFee si no hay pendingCharge). Si no especifica método, asume "yape" pero indícalo claro en "details".
+
+A2) "create_expense" (SOLO si Ver ingresos/gastos es SÍ):
+   { "title": "Alquiler de cancha martes", "category": "cancha"|"material"|"profesores"|"uniformes"|"marketing"|"transporte"|"servicios"|"otro", "amount": 120, "method": "yape"|"plin"|"cash"|"transfer", "expenseDate": "${todayISO}", "notes": "opcional" }
+   - Úsalo cuando el entrenador diga que pagó o gastó dinero de la academia (ej. "Pagué 120 de alquiler de cancha por Yape", "Compré 5 balones a 250 soles en efectivo", "Le pagué 150 soles al profe Carlos"). Si no indica fecha, usa "${todayISO}". Si no indica método, asume "yape" y acláralo en "details".
 
 B) "create_player":
    { "fullName": "Nombre Apellido", "age": 12, "birthDate": "YYYY-MM-DD opcional", "category": "nino"|"adolescente"|"adulto", "position": "Por definir", "dominantFoot": "por_definir"|"derecho"|"izquierdo"|"ambidiestro", "heightCm": 152 (opcional, siempre en cm: ej. 1.52m -> 152), "weightKg": 45 (opcional, en kg), "modality": "group"|"private"|"both", "weeklyAmount": 50, "paymentDayOfWeek": 1..7, "guardianName": "Nombre tutor (opcional si es adulto)", "guardianPhone": "999888777", "uniformSize": null, "requestUniform": false }

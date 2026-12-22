@@ -11,6 +11,7 @@ import {
 } from '@/lib/format';
 import type {
   AiActionType,
+  AiCreateExpensePayload,
   AiCreatePlayerPayload,
   AiCreateRoutinePayload,
   AiCreateSchedulePayload,
@@ -56,6 +57,12 @@ export async function POST(request: Request) {
     // Validación estricta de permisos en servidor por tipo de acción
     if (type === 'register_payment' && !perms.register_payments) {
       return NextResponse.json({ error: 'No tienes permiso para registrar pagos.' }, { status: 403 });
+    }
+    if (type === 'create_expense' && !perms.view_revenue && !perms.full_control) {
+      return NextResponse.json(
+        { error: 'No tienes permiso para registrar gastos de la academia.' },
+        { status: 403 }
+      );
     }
     if (type === 'record_attendance' && !perms.manage_attendance) {
       return NextResponse.json({ error: 'No tienes permiso para registrar asistencias.' }, { status: 403 });
@@ -164,6 +171,63 @@ export async function POST(request: Request) {
       return NextResponse.json({
         ok: true,
         message: `Pago de S/ ${paidAmount} (${formatPaymentMethodLabel(method)}) registrado para ${player.full_name}.`,
+      });
+    }
+
+    // 1B. REGISTRAR GASTO / SALIDA DE CAJA
+    if (type === 'create_expense') {
+      const p = body.payload as AiCreateExpensePayload;
+      const title = capitalizeFirst(p.title);
+      const amount = Number(p.amount);
+      if (!title || !Number.isFinite(amount) || amount <= 0) {
+        return NextResponse.json(
+          { error: 'Falta la descripción o un monto válido para el gasto.' },
+          { status: 400 }
+        );
+      }
+
+      const validCategories = [
+        'cancha',
+        'material',
+        'profesores',
+        'uniformes',
+        'marketing',
+        'transporte',
+        'servicios',
+        'otro',
+      ];
+      const category = validCategories.includes(p.category) ? p.category : 'otro';
+      const method = ['yape', 'plin', 'cash', 'transfer'].includes(p.method) ? p.method : 'yape';
+      const expenseDate =
+        p.expenseDate && /^\d{4}-\d{2}-\d{2}$/.test(p.expenseDate) ? p.expenseDate : todayISO;
+
+      const { error: exErr } = await supabase.from('expenses').insert({
+        academy_id: academy.id,
+        title,
+        category,
+        amount,
+        method,
+        expense_date: expenseDate,
+        notes: capitalizeFirst(p.notes) || 'Registrado con Asistente IA',
+        created_by: ctx.account.id,
+      });
+
+      if (exErr) {
+        return NextResponse.json(
+          {
+            error:
+              exErr.code === '42P01'
+                ? 'Falta ejecutar la migración 008_expenses_finance.sql en Supabase Studio.'
+                : exErr.message,
+          },
+          { status: 500 }
+        );
+      }
+
+      invalidateAcademySnapshot(academy.id);
+      return NextResponse.json({
+        ok: true,
+        message: `Gasto "${title}" de S/ ${amount} (${formatPaymentMethodLabel(method)}) registrado en caja.`,
       });
     }
 
