@@ -4,6 +4,7 @@ import { getAcademySnapshot } from '@/lib/academy-snapshot';
 import { computeAcademyFinanceSummary } from '@/lib/finance-metrics';
 import { getDayLabel, getIsoDayOfWeek, getTodayLimaISO } from '@/lib/dates';
 import { formatAiDetailLine, capitalizeFirst } from '@/lib/format';
+import { getSportConfig } from '@/lib/sport-config';
 import type { AiProposedAction } from '@/types/ai';
 
 interface IncomingMessage {
@@ -175,7 +176,9 @@ export async function POST(request: Request) {
       playerIds: s.playerIds,
     }));
 
-    const systemPrompt = `Eres el asistente inteligente y asesor financiero de AKdemypro para "${ctx.account.full_name}" de la academia "${academy.name}" (Perú, moneda Soles S/).
+    const sportCfg = getSportConfig(academy.sport);
+    const systemPrompt = `Eres el asistente inteligente y asesor financiero de AKdemypro para "${ctx.account.full_name}" de la academia de ${sportCfg.label} "${academy.name}" (Perú, moneda Soles S/).
+Deporte de la academia: ${sportCfg.label} (${sportCfg.limbLabel}; Posiciones típicas: ${sportCfg.positions.map((p) => p.value).join(', ')}; Focos típicos: ${sportCfg.focusTags.join(', ')}).
 Fecha actual en Perú: ${todayISO} (${getDayLabel(todayDow)}, día ${todayDow} donde 1=Lunes..7=Domingo).
 ${perms.view_fees ? `Tarifa semanal base de la academia: S/ ${academy.default_weekly_fee}. Tarifa uniforme: S/ ${academy.default_uniform_fee}.` : 'IMPORTANTE: Este profesor NO tiene permiso para ver ni modificar tarifas ni montos.'}
 ${

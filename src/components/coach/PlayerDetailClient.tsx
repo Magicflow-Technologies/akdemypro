@@ -38,8 +38,8 @@ import {
   formatModalityLabel,
   formatPaymentMethodLabel,
   formatPositionLabel,
-  PLAYER_GOAL_PRESETS,
 } from '@/lib/format';
+import { getSportConfig } from '@/lib/sport-config';
 import { ProgressRadarChart } from '@/components/coach/ProgressRadarChart';
 import { MonthlyProgressPanel } from '@/components/shared/MonthlyProgressPanel';
 import { RegisterPaymentModal, type ChargeToPay } from '@/components/coach/RegisterPaymentModal';
@@ -110,6 +110,7 @@ export function PlayerDetailClient({
   schedules,
 }: PlayerDetailClientProps) {
   const showPaymentsTab = canAccessPaymentsTab(permissions);
+  const sportCfg = getSportConfig(academy.sport);
   const router = useRouter();
   const [tab, setTab] = useState<SubTab>('resumen');
   const [payingCharge, setPayingCharge] = useState<ChargeToPay | null>(null);
@@ -222,8 +223,8 @@ export function PlayerDetailClient({
             <h1 className="text-xl font-extrabold text-slate-900 truncate">{player.full_name}</h1>
             <p className="text-xs text-slate-500">
               {age ? `${age} años · ` : ''}
-              {formatCategoryLabel(player.category)} · {formatPositionLabel(player.position)} · Pierna:{' '}
-              {formatDominantFootLabel(player.dominant_foot)}
+              {formatCategoryLabel(player.category)} · {formatPositionLabel(player.position)} ·{' '}
+              {sportCfg.limbShort}: {formatDominantFootLabel(player.dominant_foot)}
               {player.height_cm ? ` · ${player.height_cm} cm` : ''}
               {player.weight_kg ? ` · ${player.weight_kg} kg` : ''}
             </p>
@@ -780,6 +781,7 @@ export function PlayerDetailClient({
       {showEvalModal && (
         <EvaluationModal
           academyId={academy.id}
+          sport={academy.sport}
           playerId={player.id}
           playerName={player.full_name}
           guardian={guardian}
@@ -821,16 +823,17 @@ export function PlayerDetailClient({
                     className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white"
                   >
                     <option value="Por definir">Por definir</option>
-                    <option value="General">General / Polifuncional</option>
-                    <option value="Arquero">Arquero</option>
-                    <option value="Defensa">Defensa</option>
-                    <option value="Mediocampista">Mediocampista</option>
-                    <option value="Extremo">Extremo</option>
-                    <option value="Delantero">Delantero</option>
+                    {sportCfg.positions.map((pos) => (
+                      <option key={pos.value} value={pos.value}>
+                        {pos.label}
+                      </option>
+                    ))}
                   </select>
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-700">Pierna hábil</label>
+                  <label className="text-xs font-semibold text-slate-700">
+                    {sportCfg.limbLabel}
+                  </label>
                   <select
                     value={editFoot}
                     onChange={(e) => setEditFoot(e.target.value as DominantFoot)}
@@ -906,7 +909,7 @@ export function PlayerDetailClient({
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"
                 />
                 <div className="flex flex-wrap gap-1">
-                  {PLAYER_GOAL_PRESETS.map((preset) => (
+                  {sportCfg.goalPresets.map((preset) => (
                     <button
                       key={preset}
                       type="button"

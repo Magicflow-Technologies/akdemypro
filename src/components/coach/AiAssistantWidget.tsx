@@ -14,6 +14,8 @@ import {
   Trash2,
 } from 'lucide-react';
 import type { AiChatMessage, AiProposedAction } from '@/types/ai';
+import { getSportConfig } from '@/lib/sport-config';
+import type { AcademySport } from '@/types/database';
 
 interface SpeechRecognitionAlternativeLike {
   transcript: string;
@@ -60,10 +62,18 @@ const WELCOME_MSG: AiChatMessage = {
     '¡Hola profe! Pulsa el micrófono para dictar (podrás revisar el texto antes de enviar) o escribe: pagos, gastos, alumnos, editar fichas, stats, asistencia, horarios, rutinas o consejos financieros.',
 };
 
-export function AiAssistantWidget({ canViewRevenue = false }: { canViewRevenue?: boolean }) {
+export function AiAssistantWidget({
+  canViewRevenue = false,
+  sport,
+}: {
+  canViewRevenue?: boolean;
+  sport?: AcademySport;
+}) {
+  const sportCfg = getSportConfig(sport);
+  const sportQuickPrompts = [sportCfg.quickChatExample, sportCfg.routineChatExample];
   const quickPrompts = canViewRevenue
-    ? [...FINANCE_QUICK_PROMPTS, BASE_QUICK_PROMPTS[0]]
-    : BASE_QUICK_PROMPTS;
+    ? [...FINANCE_QUICK_PROMPTS, sportQuickPrompts[0]]
+    : sportQuickPrompts;
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<AiChatMessage[]>([WELCOME_MSG]);

@@ -1,3 +1,4 @@
+export type AcademySport = 'futbol' | 'voley';
 export type PlayerCategory = 'nino' | 'adolescente' | 'adulto';
 export type DominantFoot = 'derecho' | 'izquierdo' | 'ambidiestro' | 'por_definir';
 export type UniformStatus = 'none' | 'pending' | 'paid' | 'delivered';
@@ -13,6 +14,7 @@ export interface Academy {
   owner_id: string;
   name: string;
   coach_name: string;
+  sport?: AcademySport;
   logo_url: string | null;
   whatsapp_phone: string | null;
   yape_number: string | null;

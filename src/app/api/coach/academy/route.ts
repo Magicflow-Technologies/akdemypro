@@ -93,6 +93,9 @@ export async function PATCH(request: Request) {
     if (body.default_monthly_fee !== undefined && Number(body.default_monthly_fee) > 0) {
       withExtras.default_monthly_fee = Number(body.default_monthly_fee);
     }
+    if (body.sport === 'futbol' || body.sport === 'voley') {
+      withExtras.sport = body.sport;
+    }
 
     let { error } = await ctx.supabase
       .from('academies')
@@ -103,7 +106,8 @@ export async function PATCH(request: Request) {
       error &&
       (error.code === '42703' ||
         error.message?.includes('auto_monthly_reports') ||
-        error.message?.includes('default_monthly_fee'))
+        error.message?.includes('default_monthly_fee') ||
+        error.message?.includes('sport'))
     ) {
       const retry = await ctx.supabase
         .from('academies')

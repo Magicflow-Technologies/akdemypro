@@ -35,7 +35,8 @@ import {
 import { ProgressRadarChart } from '@/components/coach/ProgressRadarChart';
 import { MonthlyProgressPanel } from '@/components/shared/MonthlyProgressPanel';
 import { extractSessionTopics, type PlayerSessionAttendance } from '@/lib/player-progress';
-import type { EvaluationRecord, PlayerMonthlyReport, UniformStatus } from '@/types/database';
+import { getSportConfig } from '@/lib/sport-config';
+import type { AcademySport, EvaluationRecord, PlayerMonthlyReport, UniformStatus } from '@/types/database';
 
 export interface PortalPlayerBundle {
   id: string;
@@ -82,6 +83,7 @@ interface PortalDashboardProps {
   academy: {
     name: string;
     coach_name: string;
+    sport?: AcademySport;
     whatsapp_phone: string | null;
     yape_number: string | null;
     plin_number: string | null;
@@ -108,6 +110,7 @@ export function PortalDashboard({
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [evalIndex, setEvalIndex] = useState(0);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const sportCfg = getSportConfig(academy.sport);
 
   const player = players[selectedIndex] || players[0];
 
@@ -235,7 +238,7 @@ export function PortalDashboard({
                 {formatCategoryLabel(player.category)} · {formatPositionLabel(player.position)}
               </p>
               <p className="text-[11px] text-slate-400 mt-0.5">
-                Perfil: {formatDominantFootLabel(player.dominant_foot)}
+                {sportCfg.limbLabel}: {formatDominantFootLabel(player.dominant_foot)}
                 {player.height_cm ? ` · ${player.height_cm} cm` : ''}
                 {player.weight_kg ? ` · ${player.weight_kg} kg` : ''}
               </p>

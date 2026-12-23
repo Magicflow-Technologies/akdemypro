@@ -14,7 +14,7 @@ export default async function PublicRegistrationPage({
 
   const { data: academy } = await admin
     .from('academies')
-    .select('id, name, coach_name, whatsapp_phone, default_weekly_fee, default_uniform_fee')
+    .select('*')
     .eq('id', academyId)
     .maybeSingle();
 
@@ -28,6 +28,7 @@ export default async function PublicRegistrationPage({
         id: academy.id,
         name: academy.name,
         coach_name: academy.coach_name,
+        sport: academy.sport === 'voley' ? 'voley' : 'futbol',
         whatsapp_phone: academy.whatsapp_phone,
         default_weekly_fee: Number(academy.default_weekly_fee || 50),
         default_uniform_fee: Number(academy.default_uniform_fee || 80),

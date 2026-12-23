@@ -17,8 +17,8 @@ import {
 } from 'lucide-react';
 import { formatFullDate, formatTimeShort, getDayLabel } from '@/lib/dates';
 import { formatCategoryLabel } from '@/lib/format';
-import { QUICK_FOCUS_TAGS } from '@/lib/player-progress';
-import type { AttendanceStatus } from '@/types/database';
+import { getSportConfig } from '@/lib/sport-config';
+import type { AcademySport, AttendanceStatus } from '@/types/database';
 
 interface SimplePlayer {
   id: string;
@@ -58,6 +58,7 @@ interface SimpleRoutine {
 
 interface AsistenciaClientProps {
   academyId: string;
+  sport?: AcademySport;
   todayISO: string;
   initialScheduleId: string | null;
   initialSessionId: string | null;
@@ -78,6 +79,7 @@ const ROUTINE_CAT_TO_TAG: Record<string, string> = {
 
 export function AsistenciaClient({
   academyId,
+  sport,
   todayISO,
   initialScheduleId,
   initialSessionId,
@@ -87,6 +89,7 @@ export function AsistenciaClient({
   routines,
 }: AsistenciaClientProps) {
   const router = useRouter();
+  const sportCfg = getSportConfig(sport);
 
   const initialSession = initialSessionId
     ? recentSessions.find((s) => s.id === initialSessionId) || null
@@ -336,7 +339,7 @@ export function AsistenciaClient({
           </div>
 
           <div className="flex flex-wrap gap-1.5">
-            {QUICK_FOCUS_TAGS.map((tag) => {
+            {sportCfg.focusTags.map((tag) => {
               const active = focusTags.includes(tag);
               return (
                 <button
@@ -377,7 +380,7 @@ export function AsistenciaClient({
             <input
               value={routineTag}
               onChange={(e) => setRoutineTag(e.target.value)}
-              placeholder="Detalle opcional (ej. Control orientado y remate cruzado)"
+              placeholder={sportCfg.attendanceDetailPlaceholder}
               className={`w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs ${
                 routines.length === 0 ? 'sm:col-span-2' : ''
               }`}

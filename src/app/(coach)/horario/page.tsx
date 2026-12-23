@@ -10,6 +10,7 @@ export default async function HorarioPage() {
 
   return (
     <HorarioClient
+      sport={academy.sport}
       schedules={snap.schedules}
       routines={snap.routines}
       players={snap.players.map((p) => ({

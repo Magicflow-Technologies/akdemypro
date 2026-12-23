@@ -5,10 +5,12 @@ import { X, Loader2, CheckCircle2, MessageCircle, Video, Sparkles } from 'lucide
 import { getAppBaseUrl } from '@/lib/supabase/config';
 import { buildEvaluationWhatsAppUrl } from '@/lib/whatsapp';
 import { clampHalfScore, roundOne } from '@/lib/player-progress';
-import type { EvaluationRecord } from '@/types/database';
+import { getSportConfig } from '@/lib/sport-config';
+import type { AcademySport, EvaluationRecord } from '@/types/database';
 
 interface EvaluationModalProps {
   academyId: string;
+  sport?: AcademySport;
   playerId: string;
   playerName: string;
   guardian?: {
@@ -21,21 +23,8 @@ interface EvaluationModalProps {
   onSaved: () => void;
 }
 
-const PILLARS = [
-  { key: 'technique', label: 'Técnica', hint: 'Control, pase, conducción, remate' },
-  { key: 'physical', label: 'Físico', hint: 'Velocidad, resistencia, coordinación' },
-  { key: 'tactics', label: 'Juego / Táctica', hint: 'Ubicación, lectura, decisiones' },
-  { key: 'attitude', label: 'Actitud y Disciplina', hint: 'Puntualidad, esfuerzo, respeto' },
-] as const;
-
-const QUICK_DELTAS = [
-  { label: '-0.5', delta: -0.5 },
-  { label: 'Igual', delta: 0 },
-  { label: '+0.5', delta: 0.5 },
-  { label: '+1.0', delta: 1 },
-];
-
 export function EvaluationModal({
+  sport,
   playerId,
   playerName,
   guardian,
@@ -43,6 +32,13 @@ export function EvaluationModal({
   onClose,
   onSaved,
 }: EvaluationModalProps) {
+  const sportCfg = getSportConfig(sport);
+  const pillars = [
+    { key: 'technique' as const, label: 'Técnica', hint: sportCfg.pillarHints.technique },
+    { key: 'physical' as const, label: 'Físico', hint: sportCfg.pillarHints.physical },
+    { key: 'tactics' as const, label: 'Juego / Táctica', hint: sportCfg.pillarHints.tactics },
+    { key: 'attitude' as const, label: 'Actitud y Disciplina', hint: sportCfg.pillarHints.attitude },
+  ];
   const [scores, setScores] = useState({
     technique: Number(lastEvaluation?.technique ?? 6),
     physical: Number(lastEvaluation?.physical ?? 6),
@@ -203,7 +199,7 @@ export function EvaluationModal({
                 rows={2}
                 value={aiObservation}
                 onChange={(e) => setAiObservation(e.target.value)}
-                placeholder="Ej. Mejoró bastante en control y remate, en físico sigue igual, le falta perfilarse y siempre llega puntual..."
+                placeholder={sportCfg.evalAiPlaceholder}
                 className="w-full px-3 py-2 rounded-xl bg-white/10 border border-white/15 text-xs text-white placeholder:text-slate-400 outline-none focus:border-emerald-400"
               />
               <div className="flex items-center justify-between gap-2">
@@ -235,7 +231,7 @@ export function EvaluationModal({
             </div>
 
             <div className="space-y-4">
-              {PILLARS.map((p) => {
+              {pillars.map((p) => {
                 const currentVal = scores[p.key];
                 const prevVal = lastEvaluation ? Number(lastEvaluation[p.key]) : undefined;
                 const diff = prevVal !== undefined ? roundOne(currentVal - prevVal) : null;
@@ -284,7 +280,12 @@ export function EvaluationModal({
 
                     {prevVal !== undefined && (
                       <div className="flex items-center gap-1.5">
-                        {QUICK_DELTAS.map((qd) => {
+                        {[
+                          { label: '-0.5', delta: -0.5 },
+                          { label: 'Igual', delta: 0 },
+                          { label: '+0.5', delta: 0.5 },
+                          { label: '+1.0', delta: 1 },
+                        ].map((qd) => {
                           const target = clampHalfScore(prevVal + qd.delta, prevVal);
                           const isSelected = Math.abs(currentVal - target) < 0.01;
                           return (
@@ -323,7 +324,7 @@ export function EvaluationModal({
                 maxLength={220}
                 value={coachNote}
                 onChange={(e) => setCoachNote(e.target.value)}
-                placeholder="Ej. Mejoró el control orientado; el próximo mes trabajaremos perfil izquierdo."
+                placeholder={sportCfg.coachNotePlaceholder}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-emerald-500 outline-none"
               />
             </div>

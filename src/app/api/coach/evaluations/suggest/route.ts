@@ -7,6 +7,7 @@ import {
   roundOne,
 } from '@/lib/player-progress';
 import { loadPlayerAttendanceWithTopics } from '@/lib/monthly-report-generator';
+import { getSportConfig } from '@/lib/sport-config';
 import type { EvaluationRecord, Player } from '@/types/database';
 
 export async function POST(request: Request) {
@@ -93,7 +94,9 @@ export async function POST(request: Request) {
           attitude: 7.0,
         };
 
-    const systemPrompt = `Eres un preparador metodológico de fútbol formativo que ayuda a un entrenador a traducir sus observaciones en puntajes objetivos en escala 1.0 a 10.0 (en pasos de 0.5: ej. 6.0, 6.5, 7.0).
+    const sportCfg = getSportConfig(ctx.academy.sport);
+    const systemPrompt = `Eres un preparador metodológico de ${sportCfg.noun} formativo que ayuda a un entrenador a traducir sus observaciones en puntajes objetivos en escala 1.0 a 10.0 (en pasos de 0.5: ej. 6.0, 6.5, 7.0).
+Pilares evaluados en ${sportCfg.label}: Técnica (${sportCfg.pillarHints.technique}), Físico (${sportCfg.pillarHints.physical}), Táctica (${sportCfg.pillarHints.tactics}), Actitud (${sportCfg.pillarHints.attitude}).
 
 REGLAS ANTI-INFLACIÓN OBLIGATORIAS (MUY IMPORTANTES):
 - Toma SIEMPRE el puntaje anterior (baseline) como referencia si ya existe evaluación previa.

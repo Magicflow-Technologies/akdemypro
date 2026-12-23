@@ -3,6 +3,7 @@ import { getCoachContextForApi } from '@/lib/academy-server';
 import { getAcademySnapshot } from '@/lib/academy-snapshot';
 import { computeAcademyFinanceSummary } from '@/lib/finance-metrics';
 import { getTodayLimaISO } from '@/lib/dates';
+import { getSportConfig } from '@/lib/sport-config';
 
 export interface FinanceAdviceRecommendation {
   category: 'aumentar_ventas' | 'reducir_costos' | 'inversion' | 'cobranza';
@@ -59,7 +60,8 @@ export async function POST(request: Request) {
       date: e.expense_date,
     }));
 
-    const systemPrompt = `Eres el Asesor Financiero y de Crecimiento de AKdemypro para la academia de fútbol "${academy.name}" en Perú (moneda Soles S/).
+    const sportCfg = getSportConfig(academy.sport);
+    const systemPrompt = `Eres el Asesor Financiero y de Crecimiento de AKdemypro para la academia de ${sportCfg.noun} "${academy.name}" en Perú (moneda Soles S/).
 Tu objetivo es analizar los números reales de la academia y entregar recomendaciones prácticas, específicas y accionables para:
 1) Aumentar ventas / ingresos (nuevos alumnos, upsell a clases personalizadas 1 a 1, packs hermanos, uniformes, referidos).
 2) Mejorar rentabilidad y controlar gastos (alquiler de cancha, material, pago a profes, etc.).

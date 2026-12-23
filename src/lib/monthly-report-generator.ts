@@ -8,6 +8,7 @@ import {
   type PlayerSessionAttendance,
 } from '@/lib/player-progress';
 import { formatCategoryLabel, formatDominantFootLabel, formatPositionLabel } from '@/lib/format';
+import { getSportConfig } from '@/lib/sport-config';
 import type {
   Academy,
   EvaluationRecord,
@@ -71,7 +72,7 @@ export async function loadPlayerAttendanceWithTopics(
 
 export async function generateAndSaveMonthlyReport(params: {
   supabase: AdminSupabase;
-  academy: Pick<Academy, 'id' | 'name' | 'coach_name'>;
+  academy: Pick<Academy, 'id' | 'name' | 'coach_name' | 'sport'>;
   playerId: string;
   monthKey?: string;
 }): Promise<{ report: PlayerMonthlyReport } | { error: string; status: number }> {
@@ -115,29 +116,31 @@ export async function generateAndSaveMonthlyReport(params: {
   const monthSummary =
     analytics.months.find((m) => m.monthKey === monthKey) || analytics.months[0];
 
+  const sportCfg = getSportConfig(academy.sport);
   const age = calculateAge(player.birth_date);
   const ageStage =
     age !== null
       ? age <= 11
-        ? 'ETAPA FORMATIVA BASE (6-11 años): evalúa coordinación, relación con el balón, alegría/constancia y aprendizaje. NUNCA sentencies que no tiene condiciones; sé honesto pero formativo y motivador para la familia.'
+        ? `ETAPA FORMATIVA BASE (6-11 años en ${sportCfg.noun}): evalúa coordinación, relación con el balón, constancia y aprendizaje. NUNCA sentencies que no tiene condiciones; sé honesto pero formativo y motivador para la familia.`
         : age <= 17
-          ? 'ETAPA PRE-COMPETITIVA / PROYECCIÓN (12-17 años): evalúa con criterio real si muestra condiciones competitivas para su edad, perfil de posición según sus stats/físico, fortalezas diferenciales y qué cuello de botella superar para aspirar a pruebas o ligas.'
-          : 'ETAPA ADULTA (18+ años): enfoque directo en rendimiento físico, técnica y juego.'
-      : `Categoría ${formatCategoryLabel(player.category)}: adapta el tono de forma profesional, honesta y constructiva.`;
+          ? `ETAPA PRE-COMPETITIVA / PROYECCIÓN (12-17 años en ${sportCfg.noun}): evalúa con criterio real si muestra condiciones competitivas para su edad, perfil de posición (${sportCfg.positions.map((p) => p.value).join(', ')}) según sus stats y talla/peso, fortalezas diferenciales y qué cuello de botella superar para aspirar a pruebas o ligas.`
+          : `ETAPA ADULTA (18+ años en ${sportCfg.noun}): enfoque directo en rendimiento físico, técnica y juego.`
+      : `Categoría ${formatCategoryLabel(player.category)} en ${sportCfg.noun}: adapta el tono de forma profesional, honesta y constructiva.`;
 
   const recentNotes = evaluations
     .filter((e) => e.coach_note)
     .slice(0, 4)
     .map((e) => ({ date: e.evaluated_at, note: e.coach_note }));
 
-  const systemPrompt = `Eres el Director Metodológico y Analista Deportivo IA de AKdemypro para la academia "${academy.name}" (entrenador: ${academy.coach_name}).
+  const systemPrompt = `Eres el Director Metodológico y Analista Deportivo IA de AKdemypro especializado en ${sportCfg.label} para la academia "${academy.name}" (entrenador: ${academy.coach_name}).
 Genera el INFORME MENSUAL Y PROYECCIÓN DEPORTIVA de "${player.full_name}" correspondiente a ${formatMonthKeyLabel(monthKey, true)}.
+IMPORTANTE: Habla SIEMPRE en terminología real de ${sportCfg.label} (${sportCfg.pillarHints.technique}; ${sportCfg.pillarHints.physical}; ${sportCfg.pillarHints.tactics}).
 
 REGLA DE EDAD, OBJETIVO GENERAL Y PEDAGOGÍA (CRÍTICA):
 ${ageStage}
 ${
   player.general_goal
-    ? `- OBJETIVO DECLARADO DEL JUGADOR/FAMILIA: "${player.general_goal}". Alinea SIEMPRE tu evaluación y recomendaciones a este objetivo concreto (por ejemplo, si busca mantenerse en forma/salud enfócate en constancia física y bienestar; si apunta a Copa Perú o fútbol profesional evalúa con estándar competitivo exigente qué le falta para alcanzar ese nivel).`
+    ? `- OBJETIVO DECLARADO DEL JUGADOR/FAMILIA: "${player.general_goal}". Alinea SIEMPRE tu evaluación y recomendaciones a este objetivo concreto.`
     : ''
 }
 

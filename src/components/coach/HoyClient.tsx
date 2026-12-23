@@ -480,6 +480,7 @@ export function HoyClient({
       {evalTarget && (
         <EvaluationModal
           academyId={academy.id}
+          sport={academy.sport}
           playerId={evalTarget.playerId}
           playerName={evalTarget.playerName}
           guardian={evalTarget.guardian}

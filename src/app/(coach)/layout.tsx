@@ -22,7 +22,10 @@ export default async function CoachLayout({ children }: { children: React.ReactN
         <div className="max-w-5xl mx-auto px-4 py-5 sm:px-6 lg:py-8">{children}</div>
       </main>
       {permissions.use_ai_assistant && (
-        <AiAssistantWidget canViewRevenue={permissions.view_revenue} />
+        <AiAssistantWidget
+          canViewRevenue={permissions.view_revenue}
+          sport={academy.sport}
+        />
       )}
       <OnboardingTour
         academyId={academy.id}

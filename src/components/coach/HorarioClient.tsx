@@ -18,7 +18,8 @@ import {
   Play,
 } from 'lucide-react';
 import { DAYS_OF_WEEK, formatTimeShort } from '@/lib/dates';
-import type { RoutineCategory, RoutineRecord, RoutineVisibility } from '@/types/database';
+import { getSportConfig } from '@/lib/sport-config';
+import type { AcademySport, RoutineCategory, RoutineRecord, RoutineVisibility } from '@/types/database';
 
 interface ScheduleWithPlayers {
   id: string;
@@ -32,27 +33,21 @@ interface ScheduleWithPlayers {
 }
 
 interface HorarioClientProps {
+  sport?: AcademySport;
   schedules: ScheduleWithPlayers[];
   routines: RoutineRecord[];
   players: { id: string; full_name: string; category: string }[];
 }
 
-const ROUTINE_CATEGORY_LABELS: Record<RoutineCategory, string> = {
-  tecnica: 'Técnica',
-  fisico: 'Físico',
-  tactica: 'Táctica',
-  arquero: 'Arquero',
-  partido: 'Partido',
-  calentamiento: 'Calentamiento',
-  otro: 'Otro',
-};
-
 export function HorarioClient({
+  sport,
   schedules,
   routines,
   players,
 }: HorarioClientProps) {
   const router = useRouter();
+  const sportCfg = getSportConfig(sport);
+  const ROUTINE_CATEGORY_LABELS = sportCfg.routineCategoryLabels;
   const [section, setSection] = useState<'horario' | 'rutinas'>('horario');
 
   // Modal nueva rutina

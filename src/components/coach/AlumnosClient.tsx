@@ -30,8 +30,8 @@ import {
   formatBillingCycleShort,
   formatCategoryLabel,
   formatPositionLabel,
-  PLAYER_GOAL_PRESETS,
 } from '@/lib/format';
+import { getSportConfig } from '@/lib/sport-config';
 import type {
   Academy,
   BillingCycle,
@@ -102,6 +102,7 @@ export function AlumnosClient({
   autoOpenNew,
 }: AlumnosClientProps) {
   const router = useRouter();
+  const sportCfg = getSportConfig(academy.sport);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<FilterChip>('all');
   const [showNewModal, setShowNewModal] = useState(autoOpenNew);
@@ -569,17 +570,16 @@ export function AlumnosClient({
                         className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white"
                       >
                         <option value="Por definir">Por definir</option>
-                        <option value="General">General / Polifuncional</option>
-                        <option value="Arquero">Arquero</option>
-                        <option value="Defensa">Defensa</option>
-                        <option value="Mediocampista">Mediocampista</option>
-                        <option value="Extremo">Extremo</option>
-                        <option value="Delantero">Delantero</option>
+                        {sportCfg.positions.map((pos) => (
+                          <option key={pos.value} value={pos.value}>
+                            {pos.label}
+                          </option>
+                        ))}
                       </select>
                     </div>
                     <div className="space-y-1">
                       <label className="text-xs font-semibold text-slate-700">
-                        Pierna hábil <span className="text-slate-400 font-normal">(opcional)</span>
+                        {sportCfg.limbLabel} <span className="text-slate-400 font-normal">(opcional)</span>
                       </label>
                       <select
                         value={dominantFoot}
@@ -633,7 +633,7 @@ export function AlumnosClient({
                         className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"
                       />
                       <div className="flex flex-wrap gap-1">
-                        {PLAYER_GOAL_PRESETS.map((preset) => (
+                        {sportCfg.goalPresets.map((preset) => (
                           <button
                             key={preset}
                             type="button"

@@ -19,6 +19,7 @@ export function InviteRegisterForm({
 }: InviteRegisterFormProps) {
   const router = useRouter();
   const [academyName, setAcademyName] = useState('');
+  const [sport, setSport] = useState<'futbol' | 'voley'>('futbol');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -37,6 +38,7 @@ export function InviteRegisterForm({
         body: JSON.stringify({
           inviteToken: token,
           academyName: academyName.trim(),
+          sport,
           fullName: fullName.trim(),
           email: email.trim(),
           password,
@@ -94,9 +96,39 @@ export function InviteRegisterForm({
                 minLength={2}
                 value={academyName}
                 onChange={(e) => setAcademyName(e.target.value)}
-                placeholder="Ej. Academia Fútbol Total"
+                placeholder="Ej. Academia Deportiva Total"
                 className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
               />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+              Deporte principal *
+            </label>
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => setSport('futbol')}
+                className={`py-2.5 px-3 rounded-xl border text-sm font-bold flex items-center justify-center gap-2 transition ${
+                  sport === 'futbol'
+                    ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-emerald-300'
+                }`}
+              >
+                <span>⚽</span> Fútbol
+              </button>
+              <button
+                type="button"
+                onClick={() => setSport('voley')}
+                className={`py-2.5 px-3 rounded-xl border text-sm font-bold flex items-center justify-center gap-2 transition ${
+                  sport === 'voley'
+                    ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-emerald-300'
+                }`}
+              >
+                <span>🏐</span> Vóley
+              </button>
             </div>
           </div>
 

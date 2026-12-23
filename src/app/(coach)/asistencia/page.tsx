@@ -22,6 +22,7 @@ export default async function AsistenciaPage({
   return (
     <AsistenciaClient
       academyId={academy.id}
+      sport={academy.sport}
       todayISO={todayISO}
       initialScheduleId={params.scheduleId || null}
       initialSessionId={params.sessionId || null}

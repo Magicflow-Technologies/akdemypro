@@ -9,6 +9,7 @@ export async function POST(request: Request) {
     const body = (await request.json()) as {
       inviteToken?: string;
       academyName?: string;
+      sport?: string;
       email?: string;
       password?: string;
       fullName?: string;
@@ -16,6 +17,7 @@ export async function POST(request: Request) {
 
     const inviteToken = (body.inviteToken || '').trim();
     const academyName = capitalizeFirst(body.academyName);
+    const sport = body.sport === 'voley' ? 'voley' : 'futbol';
     const email = (body.email || '').trim().toLowerCase();
     const password = body.password || '';
     const fullName = formatPersonName(body.fullName) || email.split('@')[0] || 'Entrenador';
@@ -114,17 +116,25 @@ export async function POST(request: Request) {
     }
 
     // 3B. Crear obligatoriamente su academia asociada desde el registro
-    const { data: createdAcademy, error: acErr } = await admin
+    const baseAcademyRow = {
+      owner_id: created.id,
+      name: academyName,
+      coach_name: fullName,
+      default_weekly_fee: 50,
+      default_uniform_fee: 80,
+    };
+
+    let { data: createdAcademy, error: acErr } = await admin
       .from('academies')
-      .insert({
-        owner_id: created.id,
-        name: academyName,
-        coach_name: fullName,
-        default_weekly_fee: 50,
-        default_uniform_fee: 80,
-      })
+      .insert({ ...baseAcademyRow, sport })
       .select('id')
       .single();
+
+    if (acErr && (acErr.code === '42703' || acErr.message?.includes('sport'))) {
+      const retry = await admin.from('academies').insert(baseAcademyRow).select('id').single();
+      createdAcademy = retry.data;
+      acErr = retry.error;
+    }
 
     if (acErr || !createdAcademy) {
       // Revertir usuario si falló crear la academia para no dejar cuentas huérfanas

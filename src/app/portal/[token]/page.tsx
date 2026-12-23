@@ -33,6 +33,7 @@ export default async function FamilyPortalPage({
         id: string;
         name: string;
         coach_name: string;
+        sport?: 'futbol' | 'voley';
         whatsapp_phone: string | null;
         yape_number: string | null;
         plin_number: string | null;
@@ -43,6 +44,7 @@ export default async function FamilyPortalPage({
         id: string;
         name: string;
         coach_name: string;
+        sport?: 'futbol' | 'voley';
         whatsapp_phone: string | null;
         yape_number: string | null;
         plin_number: string | null;

@@ -35,6 +35,9 @@ export function AcademiaClient({
 
   const [academyName, setAcademyName] = useState(academy.name);
   const [coachName, setCoachName] = useState(academy.coach_name);
+  const [sport, setSport] = useState<'futbol' | 'voley'>(
+    academy.sport === 'voley' ? 'voley' : 'futbol'
+  );
   const [whatsapp, setWhatsapp] = useState(academy.whatsapp_phone || '');
   const [yape, setYape] = useState(academy.yape_number || '');
   const [plin, setPlin] = useState(academy.plin_number || '');
@@ -63,6 +66,7 @@ export function AcademiaClient({
       body: JSON.stringify({
         name: academyName.trim(),
         coach_name: coachName.trim(),
+        sport,
         whatsapp_phone: whatsapp.trim() || null,
         yape_number: yape.trim() || null,
         plin_number: plin.trim() || null,
@@ -158,6 +162,35 @@ export function AcademiaClient({
                 onChange={(e) => setCoachName(e.target.value)}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"
               />
+            </div>
+            <div className="space-y-1 sm:col-span-2">
+              <label className="text-xs font-semibold text-slate-600">
+                Deporte de la Academia (adapta posiciones, mano/pierna hábil, rutinas e IA)
+              </label>
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setSport('futbol')}
+                  className={`py-2.5 px-3 rounded-xl border text-sm font-bold flex items-center justify-center gap-2 transition ${
+                    sport === 'futbol'
+                      ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                      : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-emerald-300'
+                  }`}
+                >
+                  <span>⚽</span> Fútbol
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSport('voley')}
+                  className={`py-2.5 px-3 rounded-xl border text-sm font-bold flex items-center justify-center gap-2 transition ${
+                    sport === 'voley'
+                      ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                      : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-emerald-300'
+                  }`}
+                >
+                  <span>🏐</span> Vóley
+                </button>
+              </div>
             </div>
             <div className="space-y-1">
               <label className="text-xs font-semibold text-slate-600">WhatsApp del Profe</label>
