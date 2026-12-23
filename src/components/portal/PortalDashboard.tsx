@@ -33,7 +33,9 @@ import {
   formatPositionLabel,
 } from '@/lib/format';
 import { ProgressRadarChart } from '@/components/coach/ProgressRadarChart';
-import type { EvaluationRecord, UniformStatus } from '@/types/database';
+import { MonthlyProgressPanel } from '@/components/shared/MonthlyProgressPanel';
+import { extractSessionTopics, type PlayerSessionAttendance } from '@/lib/player-progress';
+import type { EvaluationRecord, PlayerMonthlyReport, UniformStatus } from '@/types/database';
 
 export interface PortalPlayerBundle {
   id: string;
@@ -56,13 +58,9 @@ export interface PortalPlayerBundle {
     end_time: string;
     location: string | null;
   }[];
-  attendance: {
-    id: string;
-    status: 'present' | 'absent' | 'excused';
-    session_date: string;
-    title: string;
-  }[];
+  attendance: PlayerSessionAttendance[];
   evaluations: EvaluationRecord[];
+  monthlyReports: PlayerMonthlyReport[];
   charges: {
     id: string;
     concept: string;
@@ -251,6 +249,18 @@ export function PortalDashboard({
           )}
         </section>
 
+        {/* BLOQUE 1B: RESUMEN MENSUAL Y PROYECCIÓN DEPORTIVA IA */}
+        <MonthlyProgressPanel
+          key={player.id}
+          mode="parent"
+          playerId={player.id}
+          playerName={player.full_name}
+          todayISO={todayISO}
+          evaluations={player.evaluations}
+          attendance={player.attendance}
+          reports={player.monthlyReports}
+        />
+
         {/* BLOQUE 2: PROGRESO DEPORTIVO (GRÁFICO RADAR + EVOLUCIÓN) */}
         <section className="bg-white rounded-3xl border border-slate-200 shadow-xs p-5 space-y-4">
           <div className="flex items-center justify-between gap-2">
@@ -388,30 +398,45 @@ export function PortalDashboard({
             <p className="text-xs text-slate-500">Sin asistencias registradas todavía.</p>
           ) : (
             <div className="space-y-2">
-              {player.attendance.slice(0, 8).map((a) => (
-                <div
-                  key={a.id}
-                  className="flex items-center justify-between py-2 border-b border-slate-100 last:border-0 text-xs"
-                >
-                  <div>
-                    <p className="font-semibold text-slate-800">{a.title}</p>
-                    <p className="text-slate-400">{formatFullDate(a.session_date)}</p>
+              {player.attendance.slice(0, 8).map((a) => {
+                const topics = extractSessionTopics(a);
+                return (
+                  <div
+                    key={a.id}
+                    className="flex items-center justify-between gap-2 py-2 border-b border-slate-100 last:border-0 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-semibold text-slate-800">{a.title}</p>
+                      <p className="text-slate-400">{formatFullDate(a.session_date)}</p>
+                      {topics.length > 0 && (
+                        <div className="flex flex-wrap gap-1 mt-1">
+                          {topics.map((t) => (
+                            <span
+                              key={t}
+                              className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700"
+                            >
+                              {t}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    {a.status === 'present' ? (
+                      <span className="inline-flex items-center gap-1 font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-lg shrink-0">
+                        <CheckCircle2 className="w-3.5 h-3.5" /> Asistió
+                      </span>
+                    ) : a.status === 'absent' ? (
+                      <span className="inline-flex items-center gap-1 font-bold text-red-600 bg-red-50 px-2.5 py-1 rounded-lg shrink-0">
+                        <XCircle className="w-3.5 h-3.5" /> Faltó
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 font-bold text-amber-700 bg-amber-50 px-2.5 py-1 rounded-lg shrink-0">
+                        <Clock className="w-3.5 h-3.5" /> Justif.
+                      </span>
+                    )}
                   </div>
-                  {a.status === 'present' ? (
-                    <span className="inline-flex items-center gap-1 font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-lg">
-                      <CheckCircle2 className="w-3.5 h-3.5" /> Asistió
-                    </span>
-                  ) : a.status === 'absent' ? (
-                    <span className="inline-flex items-center gap-1 font-bold text-red-600 bg-red-50 px-2.5 py-1 rounded-lg">
-                      <XCircle className="w-3.5 h-3.5" /> Faltó
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 font-bold text-amber-700 bg-amber-50 px-2.5 py-1 rounded-lg">
-                      <Clock className="w-3.5 h-3.5" /> Justif.
-                    </span>
-                  )}
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </section>

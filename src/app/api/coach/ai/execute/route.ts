@@ -9,6 +9,7 @@ import {
   formatUniformSize,
   formatPaymentMethodLabel,
 } from '@/lib/format';
+import { clampHalfScore } from '@/lib/player-progress';
 import type {
   AiActionType,
   AiCreateExpensePayload,
@@ -21,10 +22,8 @@ import type {
   AiUpdatePlayerPayload,
 } from '@/types/ai';
 
-function clampScore(v: unknown, fallback = 7): number {
-  const n = Math.round(Number(v));
-  if (Number.isNaN(n)) return fallback;
-  return Math.min(10, Math.max(1, n));
+function clampScore(v: unknown, fallback = 6.5): number {
+  return clampHalfScore(v, fallback);
 }
 
 function estimateBirthDateFromAge(age: number): string {
@@ -501,7 +500,7 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: 'Jugador no encontrado' }, { status: 404 });
       }
 
-      const { error: evErr } = await supabase.from('evaluations').insert({
+      const evalPayload = {
         academy_id: academy.id,
         player_id: player.id,
         evaluated_at: todayISO,
@@ -512,13 +511,25 @@ export async function POST(request: Request) {
         coach_note: p.coachNote?.trim() || null,
         video_url: p.videoUrl?.trim() || null,
         video_title: p.videoTitle?.trim() || null,
-      });
+      };
+
+      let { error: evErr } = await supabase.from('evaluations').insert(evalPayload);
+      if (evErr && evErr.code === '22P02') {
+        const retry = await supabase.from('evaluations').insert({
+          ...evalPayload,
+          technique: Math.round(evalPayload.technique),
+          physical: Math.round(evalPayload.physical),
+          tactics: Math.round(evalPayload.tactics),
+          attitude: Math.round(evalPayload.attitude),
+        });
+        evErr = retry.error;
+      }
 
       if (evErr) return NextResponse.json({ error: evErr.message }, { status: 500 });
       invalidateAcademySnapshot(academy.id);
       return NextResponse.json({
         ok: true,
-        message: `Stats quincenales actualizados para ${player.full_name}.`,
+        message: `Evaluación guardada para ${player.full_name} (Téc ${evalPayload.technique} · Fís ${evalPayload.physical} · Tác ${evalPayload.tactics} · Act ${evalPayload.attitude}).`,
       });
     }
 
@@ -544,22 +555,59 @@ export async function POST(request: Request) {
       }
 
       if (!sessionId) {
-        const { data: created, error: sErr } = await supabase
+        const focusTags = Array.isArray(p.focusTags)
+          ? p.focusTags.map((t) => capitalizeFirst(t)).filter(Boolean).slice(0, 8)
+          : [];
+        const routineId = p.routineId?.trim() || null;
+        const routineTag =
+          capitalizeFirst(p.routineTag) ||
+          (focusTags.length > 0 ? focusTags.join(' · ') : null);
+
+        const baseSession = {
+          academy_id: academy.id,
+          schedule_id: p.scheduleId || null,
+          session_date: sessionDate,
+          title: capitalizeFirst(p.title) || 'Entrenamiento',
+          modality: p.modality || 'group',
+          routine_tag: routineTag,
+        };
+
+        let { data: created, error: sErr } = await supabase
           .from('sessions')
           .insert({
-            academy_id: academy.id,
-            schedule_id: p.scheduleId || null,
-            session_date: sessionDate,
-            title: String(p.title || 'Entrenamiento').trim(),
-            modality: p.modality || 'group',
-            routine_tag: p.routineTag?.trim() || null,
+            ...baseSession,
+            routine_id: routineId,
+            focus_tags: focusTags,
           })
           .select('id')
           .single();
+
+        if (sErr && (sErr.code === '42703' || sErr.message?.includes('focus_tags') || sErr.message?.includes('routine_id'))) {
+          const retry = await supabase.from('sessions').insert(baseSession).select('id').single();
+          created = retry.data;
+          sErr = retry.error;
+        }
+
         if (sErr || !created) {
           return NextResponse.json({ error: sErr?.message || 'Error creando sesión' }, { status: 500 });
         }
         sessionId = created.id;
+
+        if (routineId) {
+          const { data: rRow } = await supabase
+            .from('routines')
+            .select('applied_count')
+            .eq('id', routineId)
+            .eq('academy_id', academy.id)
+            .maybeSingle();
+          if (rRow) {
+            await supabase
+              .from('routines')
+              .update({ applied_count: (Number(rRow.applied_count) || 0) + 1 })
+              .eq('id', routineId)
+              .eq('academy_id', academy.id);
+          }
+        }
       }
 
       const rows = entries.map((e) => ({

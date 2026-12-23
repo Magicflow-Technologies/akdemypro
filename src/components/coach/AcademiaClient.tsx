@@ -41,6 +41,9 @@ export function AcademiaClient({
   const [holder, setHolder] = useState(academy.payment_holder_name || '');
   const [weeklyFee, setWeeklyFee] = useState(String(academy.default_weekly_fee || 50));
   const [uniformFee, setUniformFee] = useState(String(academy.default_uniform_fee || 80));
+  const [autoMonthlyReports, setAutoMonthlyReports] = useState(
+    Boolean(academy.auto_monthly_reports)
+  );
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileSaved, setProfileSaved] = useState(false);
 
@@ -65,6 +68,7 @@ export function AcademiaClient({
         payment_holder_name: holder.trim() || null,
         default_weekly_fee: Number(weeklyFee) || 50,
         default_uniform_fee: Number(uniformFee) || 80,
+        auto_monthly_reports: autoMonthlyReports,
       }),
     });
 
@@ -205,6 +209,23 @@ export function AcademiaClient({
               />
             </div>
           </div>
+
+          <label className="flex items-start gap-3 p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-200 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={autoMonthlyReports}
+              onChange={(e) => setAutoMonthlyReports(e.target.checked)}
+              className="w-4 h-4 mt-0.5 accent-emerald-600 rounded shrink-0"
+            />
+            <div>
+              <p className="text-xs font-bold text-slate-900">
+                Generar Informes Mensuales IA automáticamente cada mes
+              </p>
+              <p className="text-[11px] text-slate-600 mt-0.5">
+                Al activarlo, el resumen mensual y proyección deportiva de cada jugador se crea automáticamente al iniciar cada mes (visible en la Ficha y en el Portal de Padres).
+              </p>
+            </div>
+          </label>
 
           {profileSaved && (
             <p className="text-xs font-bold text-emerald-700 flex items-center gap-1.5">

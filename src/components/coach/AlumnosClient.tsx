@@ -14,6 +14,7 @@ import {
   ChevronRight,
   Shirt,
   Send,
+  Sparkles,
 } from 'lucide-react';
 import { ShareRegistrationModal } from '@/components/coach/ShareRegistrationModal';
 import {
@@ -90,6 +91,44 @@ export function AlumnosClient({
   const [filter, setFilter] = useState<FilterChip>('all');
   const [showNewModal, setShowNewModal] = useState(autoOpenNew);
   const [showShareModal, setShowShareModal] = useState(false);
+  const [showBulkReportsModal, setShowBulkReportsModal] = useState(false);
+  const [bulkMonthKey, setBulkMonthKey] = useState(() => new Date().toISOString().slice(0, 7));
+  const [bulkRunning, setBulkRunning] = useState(false);
+  const [bulkResult, setBulkResult] = useState<{
+    updatedCount: number;
+    skippedCount: number;
+    errors: string[];
+  } | null>(null);
+  const [bulkError, setBulkError] = useState<string | null>(null);
+
+  async function handleRunBulkReports(onlyMissing: boolean) {
+    setBulkRunning(true);
+    setBulkError(null);
+    setBulkResult(null);
+    try {
+      const res = await fetch('/api/coach/monthly-reports', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          all: true,
+          onlyMissing,
+          monthKey: bulkMonthKey,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Error actualizando informes');
+      setBulkResult({
+        updatedCount: data.updatedCount || 0,
+        skippedCount: data.skippedCount || 0,
+        errors: Array.isArray(data.errors) ? data.errors : [],
+      });
+      router.refresh();
+    } catch (err) {
+      setBulkError(err instanceof Error ? err.message : 'Error generando informes');
+    } finally {
+      setBulkRunning(false);
+    }
+  }
 
   // Estado formulario Nuevo Alumno
   const [fullName, setFullName] = useState('');
@@ -243,7 +282,22 @@ export function AlumnosClient({
           </p>
         </div>
         {permissions.manage_sports && (
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {players.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setBulkResult(null);
+                setBulkError(null);
+                setShowBulkReportsModal(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-xs transition"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
+              <span className="hidden sm:inline">Informes IA del mes</span>
+              <span className="sm:hidden">Informes IA</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setShowShareModal(true)}
@@ -251,7 +305,7 @@ export function AlumnosClient({
           >
             <Send className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Enviar formulario de registro</span>
-            <span className="sm:hidden">Enviar registro</span>
+            <span className="sm:hidden">Registro</span>
           </button>
           <button
             type="button"
@@ -733,6 +787,109 @@ export function AlumnosClient({
       )}
       {showShareModal && (
         <ShareRegistrationModal academy={academy} onClose={() => setShowShareModal(false)} />
+      )}
+
+      {showBulkReportsModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-slate-900 text-emerald-400 flex items-center justify-center">
+                  <Sparkles className="w-4 h-4" />
+                </div>
+                <div>
+                  <h2 className="text-base font-bold text-slate-900">Informes Mensuales IA</h2>
+                  <p className="text-[11px] text-slate-500">
+                    Actualiza la proyección en el Portal de Padres
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowBulkReportsModal(false)}
+                className="p-2 rounded-xl text-slate-400 hover:bg-slate-100"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              <p className="text-xs text-slate-600 leading-relaxed">
+                DeepSeek analizará la edad, asistencia, rutinas trabajadas y stats de tus{' '}
+                <strong>{players.length} alumno(s) activo(s)</strong> para publicar su resumen mensual y proyección deportiva.
+              </p>
+
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-700">Mes del informe</label>
+                <input
+                  type="month"
+                  value={bulkMonthKey}
+                  onChange={(e) => setBulkMonthKey(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-bold"
+                />
+              </div>
+
+              {bulkError && (
+                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs">
+                  {bulkError}
+                </div>
+              )}
+
+              {bulkResult && (
+                <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs space-y-1">
+                  <p className="font-bold flex items-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                    ¡Proceso completado!
+                  </p>
+                  <p>
+                    Actualizados: <strong>{bulkResult.updatedCount}</strong>
+                    {bulkResult.skippedCount > 0
+                      ? ` · Ya existían: ${bulkResult.skippedCount}`
+                      : ''}
+                  </p>
+                  {bulkResult.errors.length > 0 && (
+                    <p className="text-rose-700 pt-1">
+                      Errores ({bulkResult.errors.length}): {bulkResult.errors[0]}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              <div className="space-y-2">
+                <button
+                  type="button"
+                  disabled={bulkRunning}
+                  onClick={() => handleRunBulkReports(false)}
+                  className="w-full py-3.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-bold text-sm flex items-center justify-center gap-2"
+                >
+                  {bulkRunning ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      Generando informes con IA...
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="w-4 h-4" />
+                      Actualizar todos ({players.length} alumnos)
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  disabled={bulkRunning}
+                  onClick={() => handleRunBulkReports(true)}
+                  className="w-full py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 disabled:opacity-60 text-slate-700 font-bold text-xs"
+                >
+                  Generar solo los que faltan este mes
+                </button>
+              </div>
+              <p className="text-[11px] text-slate-400 text-center">
+                Tip: también puedes activar la generación automática mensual en{' '}
+                <strong>Mi Academia</strong>.
+              </p>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

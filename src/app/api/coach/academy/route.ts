@@ -75,19 +75,34 @@ export async function PATCH(request: Request) {
     }
 
     const body = await request.json();
-    const { error } = await ctx.supabase
+    const baseUpdate = {
+      name: String(body.name || '').trim(),
+      coach_name: String(body.coach_name || '').trim(),
+      whatsapp_phone: body.whatsapp_phone?.trim() || null,
+      yape_number: body.yape_number?.trim() || null,
+      plin_number: body.plin_number?.trim() || null,
+      payment_holder_name: body.payment_holder_name?.trim() || null,
+      default_weekly_fee: Number(body.default_weekly_fee) || 50,
+      default_uniform_fee: Number(body.default_uniform_fee) || 80,
+    };
+
+    const withAuto =
+      typeof body.auto_monthly_reports === 'boolean'
+        ? { ...baseUpdate, auto_monthly_reports: body.auto_monthly_reports }
+        : baseUpdate;
+
+    let { error } = await ctx.supabase
       .from('academies')
-      .update({
-        name: String(body.name || '').trim(),
-        coach_name: String(body.coach_name || '').trim(),
-        whatsapp_phone: body.whatsapp_phone?.trim() || null,
-        yape_number: body.yape_number?.trim() || null,
-        plin_number: body.plin_number?.trim() || null,
-        payment_holder_name: body.payment_holder_name?.trim() || null,
-        default_weekly_fee: Number(body.default_weekly_fee) || 50,
-        default_uniform_fee: Number(body.default_uniform_fee) || 80,
-      })
+      .update(withAuto)
       .eq('id', ctx.academy.id);
+
+    if (error && (error.code === '42703' || error.message?.includes('auto_monthly_reports'))) {
+      const retry = await ctx.supabase
+        .from('academies')
+        .update(baseUpdate)
+        .eq('id', ctx.academy.id);
+      error = retry.error;
+    }
 
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     invalidateAllAcademyAccessForAcademy(ctx.academy.id);

@@ -39,8 +39,10 @@ import {
   formatPositionLabel,
 } from '@/lib/format';
 import { ProgressRadarChart } from '@/components/coach/ProgressRadarChart';
+import { MonthlyProgressPanel } from '@/components/shared/MonthlyProgressPanel';
 import { RegisterPaymentModal, type ChargeToPay } from '@/components/coach/RegisterPaymentModal';
 import { EvaluationModal } from '@/components/coach/EvaluationModal';
+import { extractSessionTopics, type PlayerSessionAttendance } from '@/lib/player-progress';
 import {
   canAccessPaymentsTab,
   type MemberPermissions,
@@ -53,6 +55,7 @@ import type {
   PaymentCharge,
   PaymentRecord,
   EvaluationRecord,
+  PlayerMonthlyReport,
   UniformStatus,
   PlayerCategory,
   DominantFoot,
@@ -62,20 +65,15 @@ import type {
 interface PlayerDetailClientProps {
   academy: Academy;
   permissions: MemberPermissions;
+  todayISO: string;
   player: Player;
   guardian: Guardian | null;
   enrollment: Enrollment | null;
-  attendance: {
-    id: string;
-    status: 'present' | 'absent' | 'excused';
-    note: string | null;
-    session_date: string;
-    title: string;
-    routine_tag: string | null;
-  }[];
+  attendance: PlayerSessionAttendance[];
   charges: PaymentCharge[];
   payments: PaymentRecord[];
   evaluations: EvaluationRecord[];
+  monthlyReports: PlayerMonthlyReport[];
   schedules: {
     id: string;
     title: string;
@@ -98,6 +96,7 @@ const UNIFORM_LABELS: Record<UniformStatus, string> = {
 export function PlayerDetailClient({
   academy,
   permissions,
+  todayISO,
   player,
   guardian,
   enrollment,
@@ -105,6 +104,7 @@ export function PlayerDetailClient({
   charges,
   payments,
   evaluations,
+  monthlyReports,
   schedules,
 }: PlayerDetailClientProps) {
   const showPaymentsTab = canAccessPaymentsTab(permissions);
@@ -441,30 +441,45 @@ export function PlayerDetailClient({
             </div>
           ) : (
             <div className="divide-y divide-slate-100">
-              {attendance.map((a) => (
-                <div key={a.id} className="px-5 py-3 flex items-center justify-between gap-3">
-                  <div>
-                    <p className="text-sm font-semibold text-slate-900">{a.title}</p>
-                    <p className="text-xs text-slate-500">
-                      {formatFullDate(a.session_date)}
-                      {a.note ? ` · ${a.note}` : ''}
-                    </p>
+              {attendance.map((a) => {
+                const topics = extractSessionTopics(a);
+                return (
+                  <div key={a.id} className="px-5 py-3 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-slate-900">{a.title}</p>
+                      <p className="text-xs text-slate-500">
+                        {formatFullDate(a.session_date)}
+                        {a.note ? ` · ${a.note}` : ''}
+                      </p>
+                      {topics.length > 0 && (
+                        <div className="flex flex-wrap gap-1 mt-1">
+                          {topics.map((t) => (
+                            <span
+                              key={t}
+                              className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-100"
+                            >
+                              {t}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    {a.status === 'present' ? (
+                      <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-lg shrink-0">
+                        <CheckCircle2 className="w-3.5 h-3.5" /> Asistió
+                      </span>
+                    ) : a.status === 'absent' ? (
+                      <span className="inline-flex items-center gap-1 text-xs font-bold text-red-700 bg-red-50 px-2.5 py-1 rounded-lg shrink-0">
+                        <XCircle className="w-3.5 h-3.5" /> Faltó
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-700 bg-amber-50 px-2.5 py-1 rounded-lg shrink-0">
+                        <Clock className="w-3.5 h-3.5" /> Justif.
+                      </span>
+                    )}
                   </div>
-                  {a.status === 'present' ? (
-                    <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-lg">
-                      <CheckCircle2 className="w-3.5 h-3.5" /> Asistió
-                    </span>
-                  ) : a.status === 'absent' ? (
-                    <span className="inline-flex items-center gap-1 text-xs font-bold text-red-700 bg-red-50 px-2.5 py-1 rounded-lg">
-                      <XCircle className="w-3.5 h-3.5" /> Faltó
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-700 bg-amber-50 px-2.5 py-1 rounded-lg">
-                      <Clock className="w-3.5 h-3.5" /> Justif.
-                    </span>
-                  )}
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
@@ -600,9 +615,20 @@ export function PlayerDetailClient({
         </div>
       )}
 
-      {/* TAB 4: PROGRESO QUINCENAL */}
+      {/* TAB 4: PROGRESO MENSUAL, PROYECCIÓN IA Y EVALUACIONES */}
       {tab === 'progreso' && (
         <div className="space-y-4">
+          <MonthlyProgressPanel
+            mode="coach"
+            playerId={player.id}
+            playerName={player.full_name}
+            todayISO={todayISO}
+            evaluations={evaluations}
+            attendance={attendance}
+            reports={monthlyReports}
+            canEdit={permissions.manage_sports}
+          />
+
           {latestEval ? (
             <div className="bg-white rounded-3xl border border-slate-200 p-5 space-y-4">
               <div className="flex items-center justify-between">

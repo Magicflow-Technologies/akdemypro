@@ -13,9 +13,11 @@ import {
   ArrowLeft,
   Tag,
   Plus,
+  BookOpen,
 } from 'lucide-react';
 import { formatFullDate, formatTimeShort, getDayLabel } from '@/lib/dates';
 import { formatCategoryLabel } from '@/lib/format';
+import { QUICK_FOCUS_TAGS } from '@/lib/player-progress';
 import type { AttendanceStatus } from '@/types/database';
 
 interface SimplePlayer {
@@ -42,7 +44,16 @@ interface SimpleSession {
   modality: 'group' | 'private';
   notes: string | null;
   routine_tag: string | null;
+  routine_id?: string | null;
+  focus_tags?: string[];
   attendance: { player_id: string; status: AttendanceStatus; note: string | null }[];
+}
+
+interface SimpleRoutine {
+  id: string;
+  title: string;
+  category: string;
+  age_group: string;
 }
 
 interface AsistenciaClientProps {
@@ -53,7 +64,17 @@ interface AsistenciaClientProps {
   players: SimplePlayer[];
   schedules: SimpleSchedule[];
   recentSessions: SimpleSession[];
+  routines: SimpleRoutine[];
 }
+
+const ROUTINE_CAT_TO_TAG: Record<string, string> = {
+  tecnica: 'Técnica',
+  fisico: 'Físico',
+  tactica: 'Táctica',
+  arquero: 'Arquero',
+  partido: 'Partido',
+  calentamiento: 'Calentamiento',
+};
 
 export function AsistenciaClient({
   academyId,
@@ -63,6 +84,7 @@ export function AsistenciaClient({
   players,
   schedules,
   recentSessions,
+  routines,
 }: AsistenciaClientProps) {
   const router = useRouter();
 
@@ -90,6 +112,28 @@ export function AsistenciaClient({
   );
   const [sessionDate, setSessionDate] = useState(initialSession?.session_date || todayISO);
   const [routineTag, setRoutineTag] = useState(initialSession?.routine_tag || '');
+  const [selectedRoutineId, setSelectedRoutineId] = useState<string>(
+    initialSession?.routine_id || ''
+  );
+  const [focusTags, setFocusTags] = useState<string[]>(initialSession?.focus_tags || []);
+
+  function toggleFocusTag(tag: string) {
+    setFocusTags((prev) =>
+      prev.includes(tag) ? prev.filter((x) => x !== tag) : [...prev, tag]
+    );
+  }
+
+  function handleSelectRoutine(rId: string) {
+    setSelectedRoutineId(rId);
+    const found = routines.find((r) => r.id === rId);
+    if (found) {
+      if (!routineTag.trim()) setRoutineTag(found.title);
+      const mappedTag = ROUTINE_CAT_TO_TAG[found.category];
+      if (mappedTag) {
+        setFocusTags((prev) => (prev.includes(mappedTag) ? prev : [...prev, mappedTag]));
+      }
+    }
+  }
 
   // Construir mapa inicial de estados
   const initialMap = useMemo(() => {
@@ -131,6 +175,8 @@ export function AsistenciaClient({
       setTitle(existing.title);
       setModality(existing.modality);
       setRoutineTag(existing.routine_tag || '');
+      setSelectedRoutineId(existing.routine_id || '');
+      setFocusTags(existing.focus_tags || []);
       const next: Record<string, { status: AttendanceStatus; note: string }> = {};
       for (const a of existing.attendance) {
         next[a.player_id] = { status: a.status, note: a.note || '' };
@@ -186,6 +232,8 @@ export function AsistenciaClient({
           sessionDate,
           title: title.trim() || 'Entrenamiento',
           modality,
+          routineId: selectedRoutineId || null,
+          focusTags,
           routineTag: routineTag.trim() || null,
           items: rosterIds.map((pid) => ({
             playerId: pid,
@@ -275,14 +323,66 @@ export function AsistenciaClient({
           </div>
         </div>
 
-        <div className="flex items-center gap-2 pt-1">
-          <Tag className="w-4 h-4 text-slate-400 shrink-0" />
-          <input
-            value={routineTag}
-            onChange={(e) => setRoutineTag(e.target.value)}
-            placeholder="Foco / rutina entrenada hoy (opcional, ej. Control orientado y definición)"
-            className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs"
-          />
+        {/* Qué se trabajó hoy: etiquetas rápidas + rutina guardada */}
+        <div className="space-y-2.5 pt-2 border-t border-slate-100">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+              <Tag className="w-3.5 h-3.5 text-emerald-600" />
+              ¿Qué trabajaron hoy?
+            </span>
+            <span className="text-[11px] text-slate-400">
+              Se suma al resumen mensual de cada presente
+            </span>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5">
+            {QUICK_FOCUS_TAGS.map((tag) => {
+              const active = focusTags.includes(tag);
+              return (
+                <button
+                  key={tag}
+                  type="button"
+                  onClick={() => toggleFocusTag(tag)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
+                    active
+                      ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs'
+                      : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-emerald-300'
+                  }`}
+                >
+                  {tag}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {routines.length > 0 && (
+              <div className="flex items-center gap-2">
+                <BookOpen className="w-4 h-4 text-slate-400 shrink-0" />
+                <select
+                  value={selectedRoutineId}
+                  onChange={(e) => handleSelectRoutine(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700"
+                >
+                  <option value="">Elegir rutina de mi biblioteca (opcional)</option>
+                  {routines.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.title} ({r.age_group})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <input
+              value={routineTag}
+              onChange={(e) => setRoutineTag(e.target.value)}
+              placeholder="Detalle opcional (ej. Control orientado y remate cruzado)"
+              className={`w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs ${
+                routines.length === 0 ? 'sm:col-span-2' : ''
+              }`}
+            />
+          </div>
         </div>
       </div>
 

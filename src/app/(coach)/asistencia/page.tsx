@@ -32,6 +32,12 @@ export default async function AsistenciaPage({
       }))}
       schedules={snap.schedules}
       recentSessions={snap.recentSessions}
+      routines={snap.routines.map((r) => ({
+        id: r.id,
+        title: r.title,
+        category: r.category,
+        age_group: r.age_group,
+      }))}
     />
   );
 }

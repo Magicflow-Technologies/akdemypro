@@ -82,6 +82,8 @@ export interface AiRecordAttendancePayload {
   title: string;
   sessionDate?: string;
   modality?: 'group' | 'private';
+  routineId?: string | null;
+  focusTags?: string[];
   routineTag?: string;
   entries: {
     playerId: string;

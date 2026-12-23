@@ -31,6 +31,8 @@ export interface SnapshotSession {
   modality: 'group' | 'private';
   notes: string | null;
   routine_tag: string | null;
+  routine_id?: string | null;
+  focus_tags?: string[];
   attendance: { player_id: string; status: AttendanceStatus; note: string | null }[];
 }
 
@@ -105,11 +107,11 @@ function fetchAndStoreSnapshot(academyId: string): Promise<AcademySnapshot> {
         .order('start_time', { ascending: true }),
       supabase
         .from('sessions')
-        .select('id, schedule_id, session_date, title, modality, notes, routine_tag, attendance(player_id, status, note)')
+        .select('*, attendance(player_id, status, note)')
         .eq('academy_id', academyId)
         .order('session_date', { ascending: false })
         .order('created_at', { ascending: false })
-        .limit(15),
+        .limit(40),
       supabase
         .from('payment_charges')
         .select('*')
@@ -175,6 +177,10 @@ function fetchAndStoreSnapshot(academyId: string): Promise<AcademySnapshot> {
       modality: sess.modality as 'group' | 'private',
       notes: sess.notes,
       routine_tag: sess.routine_tag,
+      routine_id: (sess as { routine_id?: string | null }).routine_id ?? null,
+      focus_tags: Array.isArray((sess as { focus_tags?: string[] }).focus_tags)
+        ? (sess as { focus_tags?: string[] }).focus_tags
+        : [],
       attendance:
         (sess.attendance as unknown as {
           player_id: string;

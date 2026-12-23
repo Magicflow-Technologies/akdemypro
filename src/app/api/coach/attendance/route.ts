@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getCoachContextForApi } from '@/lib/academy-server';
 import { invalidateAcademySnapshot } from '@/lib/academy-snapshot';
+import { capitalizeFirst } from '@/lib/format';
 
 export async function POST(request: Request) {
   try {
@@ -16,20 +17,50 @@ export async function POST(request: Request) {
     const body = await request.json();
     const academyId = ctx.academy.id;
     let currentSessionId: string | null = body.sessionId || null;
+    const isNewSession = !currentSessionId;
+
+    const routineId: string | null =
+      typeof body.routineId === 'string' && body.routineId.trim() ? body.routineId.trim() : null;
+    const focusTags: string[] = Array.isArray(body.focusTags)
+      ? body.focusTags
+          .map((t: unknown) => capitalizeFirst(String(t || '')))
+          .filter(Boolean)
+          .slice(0, 8)
+      : [];
+    const routineTag: string | null =
+      capitalizeFirst(body.routineTag) ||
+      (focusTags.length > 0 ? focusTags.join(' · ') : null);
 
     if (!currentSessionId) {
-      const { data: created, error: sessErr } = await ctx.supabase
+      const baseInsert = {
+        academy_id: academyId,
+        schedule_id: body.scheduleId || null,
+        session_date: body.sessionDate,
+        title: capitalizeFirst(body.title) || 'Entrenamiento',
+        modality: body.modality || 'group',
+        routine_tag: routineTag,
+      };
+
+      let { data: created, error: sessErr } = await ctx.supabase
         .from('sessions')
         .insert({
-          academy_id: academyId,
-          schedule_id: body.scheduleId || null,
-          session_date: body.sessionDate,
-          title: String(body.title || 'Entrenamiento').trim(),
-          modality: body.modality || 'group',
-          routine_tag: body.routineTag?.trim() || null,
+          ...baseInsert,
+          routine_id: routineId,
+          focus_tags: focusTags,
         })
         .select('id')
         .single();
+
+      // Compatibilidad si aún no se ejecuta migración 009
+      if (sessErr && (sessErr.code === '42703' || sessErr.message?.includes('focus_tags') || sessErr.message?.includes('routine_id'))) {
+        const retry = await ctx.supabase
+          .from('sessions')
+          .insert(baseInsert)
+          .select('id')
+          .single();
+        created = retry.data;
+        sessErr = retry.error;
+      }
 
       if (sessErr || !created) {
         return NextResponse.json(
@@ -39,15 +70,46 @@ export async function POST(request: Request) {
       }
       currentSessionId = created.id;
     } else {
-      await ctx.supabase
+      const baseUpdate = {
+        title: capitalizeFirst(body.title) || 'Entrenamiento',
+        modality: body.modality || 'group',
+        routine_tag: routineTag,
+      };
+
+      const { error: updErr } = await ctx.supabase
         .from('sessions')
         .update({
-          title: String(body.title || 'Entrenamiento').trim(),
-          modality: body.modality || 'group',
-          routine_tag: body.routineTag?.trim() || null,
+          ...baseUpdate,
+          routine_id: routineId,
+          focus_tags: focusTags,
         })
         .eq('id', currentSessionId)
         .eq('academy_id', academyId);
+
+      if (updErr && (updErr.code === '42703' || updErr.message?.includes('focus_tags') || updErr.message?.includes('routine_id'))) {
+        await ctx.supabase
+          .from('sessions')
+          .update(baseUpdate)
+          .eq('id', currentSessionId)
+          .eq('academy_id', academyId);
+      }
+    }
+
+    // Si es sesión nueva con rutina elegida, sumar +1 a applied_count
+    if (isNewSession && routineId) {
+      const { data: rRow } = await ctx.supabase
+        .from('routines')
+        .select('applied_count')
+        .eq('id', routineId)
+        .eq('academy_id', academyId)
+        .maybeSingle();
+      if (rRow) {
+        await ctx.supabase
+          .from('routines')
+          .update({ applied_count: (Number(rRow.applied_count) || 0) + 1 })
+          .eq('id', routineId)
+          .eq('academy_id', academyId);
+      }
     }
 
     const items = Array.isArray(body.items) ? body.items : [];

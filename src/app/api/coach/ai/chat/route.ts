@@ -75,9 +75,37 @@ export async function POST(request: Request) {
       }
     }
 
+    const latestEvalByPlayer = new Map<
+      string,
+      { evaluatedAt: string; technique: number; physical: number; tactics: number; attitude: number }
+    >();
+    for (const ev of snap.evaluations) {
+      if (!latestEvalByPlayer.has(ev.player_id)) {
+        latestEvalByPlayer.set(ev.player_id, {
+          evaluatedAt: ev.evaluated_at,
+          technique: Number(ev.technique),
+          physical: Number(ev.physical),
+          tactics: Number(ev.tactics),
+          attitude: Number(ev.attitude),
+        });
+      }
+    }
+
+    const recentAttByPlayer = new Map<string, { present: number; total: number }>();
+    for (const sess of snap.recentSessions) {
+      for (const a of sess.attendance) {
+        const cur = recentAttByPlayer.get(a.player_id) || { present: 0, total: 0 };
+        cur.total++;
+        if (a.status === 'present') cur.present++;
+        recentAttByPlayer.set(a.player_id, cur);
+      }
+    }
+
     const compactPlayers = snap.players.map((p) => {
       const enr = snap.enrollments.find((e) => e.player_id === p.id);
       const pending = pendingChargesByPlayer.get(p.id) || [];
+      const lastEval = latestEvalByPlayer.get(p.id) || null;
+      const att = recentAttByPlayer.get(p.id) || null;
       return {
         id: p.id,
         name: p.full_name,
@@ -89,6 +117,8 @@ export async function POST(request: Request) {
         uniformSize: p.uniform_size,
         uniformStatus: p.uniform_status,
         modality: enr?.modality || 'group',
+        lastEval,
+        recentAttendance: att ? `${att.present}/${att.total}` : null,
         ...(perms.view_fees
           ? {
               weeklyFee: enr ? Number(enr.amount) : Number(academy.default_weekly_fee),
@@ -199,12 +229,13 @@ C) "update_player":
    - Incluye SOLO los campos que el entrenador pidió modificar (ej. "Cambia a Matías a extremo derecho y pierna zurda" -> solo position y dominantFoot="izquierdo"; "Mateo mide 1.55 y pesa 48 kilos" -> heightCm=155, weightKg=48).
 
 D) "record_evaluation":
-   { "playerId": "uuid_real", "technique": 1..10, "physical": 1..10, "tactics": 1..10, "attitude": 1..10, "coachNote": "comentario corto", "videoUrl": "" }
-   - Si el profe solo menciona 1 o 2 pilares (ej. "técnica 8 y físico 7"), pon 7 por defecto en los no mencionados o pregunta si prefiere completar los 4; aclara los 4 valores en "details".
+   { "playerId": "uuid_real", "technique": 1.0..10.0, "physical": 1.0..10.0, "tactics": 1.0..10.0, "attitude": 1.0..10.0, "coachNote": "comentario corto", "videoUrl": "" }
+   - Escala en pasos de 0.5 (ej. 6.0, 6.5, 7.0, 7.5).
+   - Si el profe describe observaciones SIN dar números exactos (ej. "Evalúa a Mateo: mejoró bastante en definición y control, sigue igual en físico"), usa su "lastEval" como base y aplica cambios realistas anti-inflación (-0.5 si bajó, 0 igual, +0.5 mejora leve, +1.0 mejora notable) cruzando también su recentAttendance. Muestra el antes → ahora en "details".
 
 E) "record_attendance":
-   { "scheduleId": "uuid_horario_o_null", "title": "Nombre de sesión", "sessionDate": "${todayISO}", "modality": "group"|"private", "routineTag": "opcional", "entries": [{ "playerId": "uuid_real", "status": "present"|"absent"|"excused", "note": "" }] }
-   - Si dice "en Grupo Niños vinieron todos menos Lucas", incluye a TODOS los playerIds de ese horario marcando "present" a todos y "absent" a Lucas.
+   { "scheduleId": "uuid_horario_o_null", "title": "Nombre de sesión", "sessionDate": "${todayISO}", "modality": "group"|"private", "routineId": "uuid_rutina_si_coincide_o_null", "focusTags": ["Técnica", "Definición"], "routineTag": "opcional", "entries": [{ "playerId": "uuid_real", "status": "present"|"absent"|"excused", "note": "" }] }
+   - Si dice "en Grupo Niños hoy trabajamos definición y físico y vinieron todos menos Lucas", llena focusTags (ej. ["Definición", "Físico"]), enlaza routineId si coincide con una de RUTINAS GUARDADAS, e incluye a TODOS los playerIds de ese horario marcando "present" a todos y "absent" a Lucas.
 
 F) "create_schedule":
    { "title": "Nombre grupo/clase", "modality": "group"|"private", "dayOfWeek": 1..7, "startTime": "16:00", "endTime": "17:30", "location": "opcional", "playerIds": ["uuid_opcional"] }

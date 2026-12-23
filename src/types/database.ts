@@ -20,6 +20,7 @@ export interface Academy {
   payment_holder_name: string | null;
   default_weekly_fee: number;
   default_uniform_fee: number;
+  auto_monthly_reports?: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -89,6 +90,8 @@ export interface SessionRecord {
   modality: 'group' | 'private';
   notes: string | null;
   routine_tag: string | null;
+  routine_id?: string | null;
+  focus_tags?: string[];
   created_at: string;
 }
 
@@ -194,4 +197,22 @@ export interface ExpenseRecord {
   notes: string | null;
   created_by: string | null;
   created_at: string;
+}
+
+export type ProjectionLevel = 'destacada' | 'crecimiento' | 'desarrollo' | 'refuerzo';
+
+export interface PlayerMonthlyReport {
+  id: string;
+  academy_id: string;
+  player_id: string;
+  month_key: string;
+  projection_level: ProjectionLevel;
+  projection_title: string;
+  parent_summary: string;
+  strengths: string[];
+  focus_areas: string[];
+  coach_private_note: string | null;
+  metrics_snapshot: Record<string, unknown> | null;
+  generated_at: string;
+  updated_at: string;
 }
