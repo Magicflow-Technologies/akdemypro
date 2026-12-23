@@ -145,18 +145,23 @@ export function computeAcademyFinanceSummary(
   let groupPlayersCount = 0;
   let privatePlayersCount = 0;
   let bothPlayersCount = 0;
-  let totalWeeklyFees = 0;
+  let totalProjectedMonthly = 0;
 
   for (const enr of snap.enrollments) {
     if (enr.modality === 'group') groupPlayersCount++;
     else if (enr.modality === 'private') privatePlayersCount++;
     else bothPlayersCount++;
-    totalWeeklyFees += Number(enr.amount) || 0;
+    const amt = Number(enr.amount) || 0;
+    if (enr.billing_cycle === 'monthly') totalProjectedMonthly += amt;
+    else if (enr.billing_cycle === 'biweekly') totalProjectedMonthly += amt * 2;
+    else totalProjectedMonthly += amt * 4.33;
   }
 
+  const projectedMonthlyRevenue = Math.round(totalProjectedMonthly);
   const avgWeeklyFee =
-    snap.enrollments.length > 0 ? Math.round((totalWeeklyFees / snap.enrollments.length) * 10) / 10 : 0;
-  const projectedMonthlyRevenue = Math.round(totalWeeklyFees * 4.33);
+    snap.enrollments.length > 0
+      ? Math.round((totalProjectedMonthly / 4.33 / snap.enrollments.length) * 10) / 10
+      : 0;
 
   const overdueCharges = snap.charges.filter(
     (c) => (c.status === 'pending' || c.status === 'partial') && c.due_date < todayISO

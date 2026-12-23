@@ -42,9 +42,12 @@ export interface AiCreatePlayerPayload {
   dominantFoot?: 'derecho' | 'izquierdo' | 'ambidiestro' | 'por_definir';
   heightCm?: number | null;
   weightKg?: number | null;
+  generalGoal?: string | null;
   modality?: 'group' | 'private' | 'both';
+  billingCycle?: 'weekly' | 'biweekly' | 'monthly';
   weeklyAmount?: number;
   paymentDayOfWeek?: number;
+  paymentDayOfMonth?: number;
   guardianName?: string;
   guardianPhone?: string;
   uniformSize?: string | null;
@@ -59,11 +62,14 @@ export interface AiUpdatePlayerPayload {
   dominantFoot?: 'derecho' | 'izquierdo' | 'ambidiestro' | 'por_definir';
   heightCm?: number | null;
   weightKg?: number | null;
+  generalGoal?: string | null;
   uniformSize?: string;
   uniformStatus?: 'none' | 'pending' | 'paid' | 'delivered';
   modality?: 'group' | 'private' | 'both';
+  billingCycle?: 'weekly' | 'biweekly' | 'monthly';
   weeklyAmount?: number;
   paymentDayOfWeek?: number;
+  paymentDayOfMonth?: number;
 }
 
 export interface AiRecordEvaluationPayload {

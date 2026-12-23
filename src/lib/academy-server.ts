@@ -3,7 +3,7 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { createAdminSupabaseClient } from '@/lib/supabase/server';
 import { COACH_COOKIE_NAME, verifyCoachSession } from '@/lib/coach-session';
-import { getCurrentWeekWindow, getTodayLimaISO } from '@/lib/dates';
+import { getCurrentBillingWindow, getTodayLimaISO } from '@/lib/dates';
 import {
   OWNER_PERMISSIONS,
   normalizePermissions,
@@ -326,8 +326,8 @@ export async function getAdminContextForApi(): Promise<{
 }
 
 /**
- * Genera automáticamente los cobros de la semana en curso para todas las inscripciones
- * semanales activas. Solo se ejecuta una vez al día por academia.
+ * Genera automáticamente los cobros del período en curso para todas las inscripciones
+ * activas (semanales, quincenales y mensuales). Solo se ejecuta una vez al día por academia.
  */
 export async function ensureWeeklyChargesForAcademy(
   supabase: ReturnType<typeof createAdminSupabaseClient>,
@@ -340,10 +340,10 @@ export async function ensureWeeklyChargesForAcademy(
 
   const { data: enrollments } = await supabase
     .from('enrollments')
-    .select('id, player_id, amount, payment_day_of_week, billing_cycle, status, players!inner(active)')
+    .select('*, players!inner(active)')
     .eq('academy_id', academyId)
     .eq('status', 'active')
-    .eq('billing_cycle', 'weekly');
+    .in('billing_cycle', ['weekly', 'biweekly', 'monthly']);
 
   weeklyChargesCheckedDay.set(academyId, todayISO);
 
@@ -355,7 +355,13 @@ export async function ensureWeeklyChargesForAcademy(
       return Array.isArray(p) ? p[0]?.active !== false : p?.active !== false;
     })
     .map((enr) => {
-      const win = getCurrentWeekWindow(enr.payment_day_of_week || 1, todayISO);
+      const cycle = (enr.billing_cycle as 'weekly' | 'biweekly' | 'monthly') || 'weekly';
+      const win = getCurrentBillingWindow({
+        billingCycle: cycle,
+        paymentDayOfWeek: enr.payment_day_of_week || 1,
+        paymentDayOfMonth: (enr as { payment_day_of_month?: number }).payment_day_of_month || 1,
+        referenceISO: todayISO,
+      });
       return {
         academy_id: academyId,
         player_id: enr.player_id,

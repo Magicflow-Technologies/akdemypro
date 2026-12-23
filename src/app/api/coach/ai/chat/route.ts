@@ -114,15 +114,24 @@ export async function POST(request: Request) {
         dominantFoot: p.dominant_foot,
         heightCm: p.height_cm ?? null,
         weightKg: p.weight_kg ?? null,
+        generalGoal: p.general_goal ?? null,
         uniformSize: p.uniform_size,
         uniformStatus: p.uniform_status,
         modality: enr?.modality || 'group',
+        billingCycle: enr?.billing_cycle || 'weekly',
         lastEval,
         recentAttendance: att ? `${att.present}/${att.total}` : null,
         ...(perms.view_fees
           ? {
-              weeklyFee: enr ? Number(enr.amount) : Number(academy.default_weekly_fee),
-              payDay: enr ? getDayLabel(enr.payment_day_of_week) : 'Lunes',
+              fee: enr ? Number(enr.amount) : Number(academy.default_weekly_fee),
+              payDay:
+                enr?.billing_cycle === 'monthly'
+                  ? `Día ${enr.payment_day_of_month || 1} del mes`
+                  : enr?.billing_cycle === 'biweekly'
+                    ? 'Día 1 y 16'
+                    : enr
+                      ? getDayLabel(enr.payment_day_of_week)
+                      : 'Lunes',
             }
           : {}),
         guardian: guardianByPlayer.get(p.id) || null,
@@ -221,11 +230,12 @@ A2) "create_expense" (SOLO si Ver ingresos/gastos es SÍ):
    - Úsalo cuando el entrenador diga que pagó o gastó dinero de la academia (ej. "Pagué 120 de alquiler de cancha por Yape", "Compré 5 balones a 250 soles en efectivo", "Le pagué 150 soles al profe Carlos"). Si no indica fecha, usa "${todayISO}". Si no indica método, asume "yape" y acláralo en "details".
 
 B) "create_player":
-   { "fullName": "Nombre Apellido", "age": 12, "birthDate": "YYYY-MM-DD opcional", "category": "nino"|"adolescente"|"adulto", "position": "Por definir", "dominantFoot": "por_definir"|"derecho"|"izquierdo"|"ambidiestro", "heightCm": 152 (opcional, siempre en cm: ej. 1.52m -> 152), "weightKg": 45 (opcional, en kg), "modality": "group"|"private"|"both", "weeklyAmount": 50, "paymentDayOfWeek": 1..7, "guardianName": "Nombre tutor (opcional si es adulto)", "guardianPhone": "999888777", "uniformSize": null, "requestUniform": false }
+   { "fullName": "Nombre Apellido", "age": 12, "birthDate": "YYYY-MM-DD opcional", "category": "nino"|"adolescente"|"adulto", "position": "Por definir", "dominantFoot": "por_definir"|"derecho"|"izquierdo"|"ambidiestro", "heightCm": 152, "weightKg": 45, "generalGoal": "Ej. Mantenerse en forma / Copa Perú / Fútbol profesional (opcional)", "modality": "group"|"private"|"both", "billingCycle": "weekly"|"biweekly"|"monthly", "weeklyAmount": 50, "paymentDayOfWeek": 1..7, "paymentDayOfMonth": 1..28, "guardianName": "Nombre tutor (opcional si es adulto)", "guardianPhone": "999888777", "uniformSize": null, "requestUniform": false }
+   - Si el profe dice "paga mensual 180 soles los 5 de cada mes", pon billingCycle="monthly", weeklyAmount=180 y paymentDayOfMonth=5. Si dice quincenal, billingCycle="biweekly".
    - Datos mínimos para crear alumno: fullName y guardianPhone (o al menos fullName; si falta el WhatsApp del padre/tutor, pregunta primero en "reply" o aclara que se guardará sin WhatsApp si el profe dice que luego lo agrega). Position, dominantFoot, heightCm y weightKg son opcionales.
 
 C) "update_player":
-   { "playerId": "uuid_real", "position": "Extremo derecho (opcional)", "dominantFoot": "izquierdo"|"derecho"|"ambidiestro"|"por_definir" (opcional), "heightCm": 155 (opcional, siempre en cm: 1.55m -> 155), "weightKg": 48 (opcional, en kg), "category": "nino"|"adolescente"|"adulto" (opcional), "uniformSize": "M" (opcional), "uniformStatus": "none"|"pending"|"paid"|"delivered" (opcional), "modality": "group"|"private"|"both" (opcional), "weeklyAmount": 60 (opcional), "paymentDayOfWeek": 1..7 (opcional) }
+   { "playerId": "uuid_real", "position": "Extremo derecho (opcional)", "dominantFoot": "izquierdo"|"derecho"|"ambidiestro"|"por_definir" (opcional), "heightCm": 155 (opcional, siempre en cm: 1.55m -> 155), "weightKg": 48 (opcional, en kg), "generalGoal": "Prepararse para Copa Perú (opcional)", "category": "nino"|"adolescente"|"adulto" (opcional), "uniformSize": "M" (opcional), "uniformStatus": "none"|"pending"|"paid"|"delivered" (opcional), "modality": "group"|"private"|"both" (opcional), "billingCycle": "weekly"|"biweekly"|"monthly" (opcional), "weeklyAmount": 180 (opcional), "paymentDayOfWeek": 1..7 (opcional), "paymentDayOfMonth": 1..28 (opcional) }
    - Incluye SOLO los campos que el entrenador pidió modificar (ej. "Cambia a Matías a extremo derecho y pierna zurda" -> solo position y dominantFoot="izquierdo"; "Mateo mide 1.55 y pesa 48 kilos" -> heightCm=155, weightKg=48).
 
 D) "record_evaluation":

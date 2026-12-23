@@ -40,6 +40,7 @@ export function AcademiaClient({
   const [plin, setPlin] = useState(academy.plin_number || '');
   const [holder, setHolder] = useState(academy.payment_holder_name || '');
   const [weeklyFee, setWeeklyFee] = useState(String(academy.default_weekly_fee || 50));
+  const [monthlyFee, setMonthlyFee] = useState(String(academy.default_monthly_fee || 180));
   const [uniformFee, setUniformFee] = useState(String(academy.default_uniform_fee || 80));
   const [autoMonthlyReports, setAutoMonthlyReports] = useState(
     Boolean(academy.auto_monthly_reports)
@@ -67,6 +68,7 @@ export function AcademiaClient({
         plin_number: plin.trim() || null,
         payment_holder_name: holder.trim() || null,
         default_weekly_fee: Number(weeklyFee) || 50,
+        default_monthly_fee: Number(monthlyFee) || 180,
         default_uniform_fee: Number(uniformFee) || 80,
         auto_monthly_reports: autoMonthlyReports,
       }),
@@ -191,7 +193,7 @@ export function AcademiaClient({
               />
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-slate-600">Pack semanal base (S/)</label>
+              <label className="text-xs font-semibold text-slate-600">Tarifa semanal base (S/)</label>
               <input
                 type="number"
                 value={weeklyFee}
@@ -200,6 +202,15 @@ export function AcademiaClient({
               />
             </div>
             <div className="space-y-1">
+              <label className="text-xs font-semibold text-slate-600">Mensualidad base (S/)</label>
+              <input
+                type="number"
+                value={monthlyFee}
+                onChange={(e) => setMonthlyFee(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-bold"
+              />
+            </div>
+            <div className="space-y-1 sm:col-span-2">
               <label className="text-xs font-semibold text-slate-600">Precio uniforme (S/)</label>
               <input
                 type="number"

@@ -109,6 +109,64 @@ export function getCurrentWeekWindow(paymentDayOfWeek: number, referenceISO = ge
   };
 }
 
+/**
+ * Calcula la ventana de cobro actual según la frecuencia del alumno:
+ * - weekly: lunes a domingo + día de semana (1..7)
+ * - biweekly: 1.ª quincena (1-15) o 2.ª quincena (16-fin de mes)
+ * - monthly: mes completo + día de vencimiento del mes (1..28)
+ */
+export function getCurrentBillingWindow(params: {
+  billingCycle: 'weekly' | 'biweekly' | 'monthly' | 'session_pack';
+  paymentDayOfWeek?: number;
+  paymentDayOfMonth?: number;
+  referenceISO?: string;
+}) {
+  const ref = params.referenceISO || getTodayLimaISO();
+  const cycle = params.billingCycle || 'weekly';
+
+  if (cycle === 'monthly') {
+    const [yStr, mStr] = ref.split('-');
+    const year = Number(yStr);
+    const month = Number(mStr);
+    const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    const payDay = Math.min(28, Math.max(1, Number(params.paymentDayOfMonth) || 1));
+    const mm = String(month).padStart(2, '0');
+    const ddDue = String(payDay).padStart(2, '0');
+    const ddEnd = String(lastDay).padStart(2, '0');
+    return {
+      periodStart: `${year}-${mm}-01`,
+      periodEnd: `${year}-${mm}-${ddEnd}`,
+      dueDate: `${year}-${mm}-${ddDue}`,
+      periodLabel: `Mensualidad ${MONTHS_SHORT[month - 1]} ${year}`,
+    };
+  }
+
+  if (cycle === 'biweekly') {
+    const [yStr, mStr, dStr] = ref.split('-');
+    const year = Number(yStr);
+    const month = Number(mStr);
+    const day = Number(dStr);
+    const mm = String(month).padStart(2, '0');
+    if (day <= 15) {
+      return {
+        periodStart: `${year}-${mm}-01`,
+        periodEnd: `${year}-${mm}-15`,
+        dueDate: `${year}-${mm}-01`,
+        periodLabel: `1.ª Quincena ${MONTHS_SHORT[month - 1]} ${year}`,
+      };
+    }
+    const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    return {
+      periodStart: `${year}-${mm}-16`,
+      periodEnd: `${year}-${mm}-${String(lastDay).padStart(2, '0')}`,
+      dueDate: `${year}-${mm}-16`,
+      periodLabel: `2.ª Quincena ${MONTHS_SHORT[month - 1]} ${year}`,
+    };
+  }
+
+  return getCurrentWeekWindow(params.paymentDayOfWeek || 1, ref);
+}
+
 export function formatCurrencyPEN(amount: number | string | null | undefined): string {
   const num = Number(amount || 0);
   return `S/ ${num.toFixed(2).replace(/\.00$/, '')}`;

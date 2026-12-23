@@ -46,6 +46,7 @@ export interface PortalPlayerBundle {
   dominant_foot: string;
   height_cm?: number | null;
   weight_kg?: number | null;
+  general_goal?: string | null;
   uniform_size: string | null;
   uniform_status: UniformStatus;
   weekly_amount: number | null;
@@ -238,6 +239,11 @@ export function PortalDashboard({
                 {player.height_cm ? ` · ${player.height_cm} cm` : ''}
                 {player.weight_kg ? ` · ${player.weight_kg} kg` : ''}
               </p>
+              {player.general_goal && (
+                <p className="text-[11px] font-bold text-emerald-700 mt-0.5 truncate">
+                  🎯 Objetivo: {player.general_goal}
+                </p>
+              )}
             </div>
           </div>
 

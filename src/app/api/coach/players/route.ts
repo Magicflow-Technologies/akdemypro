@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server';
 import { getCoachContextForApi, invalidateWeeklyChargesCache } from '@/lib/academy-server';
 import { invalidateAcademySnapshot } from '@/lib/academy-snapshot';
-import { getCurrentWeekWindow, getTodayLimaISO } from '@/lib/dates';
-import { formatPersonName, formatPositionLabel, formatUniformSize } from '@/lib/format';
+import { getCurrentBillingWindow, getTodayLimaISO } from '@/lib/dates';
+import { capitalizeFirst, formatPersonName, formatPositionLabel, formatUniformSize } from '@/lib/format';
 
 export async function POST(request: Request) {
   try {
@@ -74,22 +74,35 @@ export async function POST(request: Request) {
         ? Number(body.weightKg)
         : null;
 
-    const { data: newPlayer, error: pErr } = await supabase
+    const generalGoal = capitalizeFirst(body.generalGoal) || null;
+    const basePlayerRow = {
+      academy_id: academy.id,
+      full_name: formatPersonName(body.fullName),
+      birth_date: body.birthDate || null,
+      category: body.category || 'adolescente',
+      position: formatPositionLabel(body.position),
+      dominant_foot: body.dominantFoot || 'por_definir',
+      height_cm: heightCm && !Number.isNaN(heightCm) ? heightCm : null,
+      weight_kg: weightKg && !Number.isNaN(weightKg) ? weightKg : null,
+      uniform_size: formatUniformSize(body.uniformSize),
+      uniform_status: body.requestUniform ? 'pending' : 'none',
+    };
+
+    let { data: newPlayer, error: pErr } = await supabase
       .from('players')
-      .insert({
-        academy_id: academy.id,
-        full_name: formatPersonName(body.fullName),
-        birth_date: body.birthDate || null,
-        category: body.category || 'adolescente',
-        position: formatPositionLabel(body.position),
-        dominant_foot: body.dominantFoot || 'por_definir',
-        height_cm: heightCm && !Number.isNaN(heightCm) ? heightCm : null,
-        weight_kg: weightKg && !Number.isNaN(weightKg) ? weightKg : null,
-        uniform_size: formatUniformSize(body.uniformSize),
-        uniform_status: body.requestUniform ? 'pending' : 'none',
-      })
+      .insert({ ...basePlayerRow, general_goal: generalGoal })
       .select('id, full_name')
       .single();
+
+    if (pErr && (pErr.code === '42703' || pErr.message?.includes('general_goal'))) {
+      const retry = await supabase
+        .from('players')
+        .insert(basePlayerRow)
+        .select('id, full_name')
+        .single();
+      newPlayer = retry.data;
+      pErr = retry.error;
+    }
 
     if (pErr || !newPlayer) {
       return NextResponse.json({ error: pErr?.message || 'Error creando alumno' }, { status: 500 });
@@ -103,41 +116,69 @@ export async function POST(request: Request) {
     });
     if (linkErr) return NextResponse.json({ error: linkErr.message }, { status: 500 });
 
-    // 4. Crear Inscripción (Pack Semanal)
+    // 4. Crear Inscripción (Semanal, Quincenal o Mensual)
+    const billingCycle: 'weekly' | 'biweekly' | 'monthly' = ['weekly', 'biweekly', 'monthly'].includes(
+      body.billingCycle
+    )
+      ? body.billingCycle
+      : 'weekly';
+    const defaultForCycle =
+      billingCycle === 'monthly'
+        ? Number(academy.default_monthly_fee || 180)
+        : billingCycle === 'biweekly'
+          ? Number(academy.default_weekly_fee || 50) * 2
+          : Number(academy.default_weekly_fee || 50);
+
     const amountNum = ctx.permissions.view_fees
-      ? Number(body.weeklyAmount) || academy.default_weekly_fee || 50
-      : academy.default_weekly_fee || 50;
-    const paymentDay = Number(body.paymentDay) || 1;
-    const { data: newEnr, error: enrErr } = await supabase
+      ? Number(body.weeklyAmount) || defaultForCycle
+      : defaultForCycle;
+    const paymentDay = Math.min(7, Math.max(1, Number(body.paymentDay) || 1));
+    const paymentDayOfMonth = Math.min(28, Math.max(1, Number(body.paymentDayOfMonth) || 1));
+
+    const baseEnr = {
+      academy_id: academy.id,
+      player_id: newPlayer.id,
+      modality: body.modality || 'group',
+      billing_cycle: billingCycle,
+      amount: amountNum,
+      payment_day_of_week: paymentDay,
+      start_date: todayISO,
+      status: 'active' as const,
+    };
+
+    let { data: newEnr, error: enrErr } = await supabase
       .from('enrollments')
-      .insert({
-        academy_id: academy.id,
-        player_id: newPlayer.id,
-        modality: body.modality || 'group',
-        billing_cycle: 'weekly',
-        amount: amountNum,
-        payment_day_of_week: paymentDay,
-        start_date: todayISO,
-        status: 'active',
-      })
+      .insert({ ...baseEnr, payment_day_of_month: paymentDayOfMonth })
       .select('id')
       .single();
+
+    if (enrErr && (enrErr.code === '42703' || enrErr.message?.includes('payment_day_of_month'))) {
+      const retry = await supabase.from('enrollments').insert(baseEnr).select('id').single();
+      newEnr = retry.data;
+      enrErr = retry.error;
+    }
+
     if (enrErr || !newEnr) {
       return NextResponse.json({ error: enrErr?.message || 'Error creando plan' }, { status: 500 });
     }
 
-    // 5. Cobro semanal + uniforme si aplica
-    const weekWin = getCurrentWeekWindow(paymentDay, todayISO);
+    // 5. Cobro del período actual + uniforme si aplica
+    const billingWin = getCurrentBillingWindow({
+      billingCycle,
+      paymentDayOfWeek: paymentDay,
+      paymentDayOfMonth,
+      referenceISO: todayISO,
+    });
     await supabase.from('payment_charges').upsert(
       {
         academy_id: academy.id,
         player_id: newPlayer.id,
         enrollment_id: newEnr.id,
         concept: 'weekly_pack',
-        period_label: weekWin.periodLabel,
-        period_start: weekWin.periodStart,
-        period_end: weekWin.periodEnd,
-        due_date: weekWin.dueDate,
+        period_label: billingWin.periodLabel,
+        period_start: billingWin.periodStart,
+        period_end: billingWin.periodEnd,
+        due_date: billingWin.dueDate,
         amount: amountNum,
         status: 'pending',
       },

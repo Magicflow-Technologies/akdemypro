@@ -86,17 +86,25 @@ export async function PATCH(request: Request) {
       default_uniform_fee: Number(body.default_uniform_fee) || 80,
     };
 
-    const withAuto =
-      typeof body.auto_monthly_reports === 'boolean'
-        ? { ...baseUpdate, auto_monthly_reports: body.auto_monthly_reports }
-        : baseUpdate;
+    const withExtras: Record<string, unknown> = { ...baseUpdate };
+    if (typeof body.auto_monthly_reports === 'boolean') {
+      withExtras.auto_monthly_reports = body.auto_monthly_reports;
+    }
+    if (body.default_monthly_fee !== undefined && Number(body.default_monthly_fee) > 0) {
+      withExtras.default_monthly_fee = Number(body.default_monthly_fee);
+    }
 
     let { error } = await ctx.supabase
       .from('academies')
-      .update(withAuto)
+      .update(withExtras)
       .eq('id', ctx.academy.id);
 
-    if (error && (error.code === '42703' || error.message?.includes('auto_monthly_reports'))) {
+    if (
+      error &&
+      (error.code === '42703' ||
+        error.message?.includes('auto_monthly_reports') ||
+        error.message?.includes('default_monthly_fee'))
+    ) {
       const retry = await ctx.supabase
         .from('academies')
         .update(baseUpdate)

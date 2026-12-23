@@ -133,8 +133,13 @@ export async function generateAndSaveMonthlyReport(params: {
   const systemPrompt = `Eres el Director Metodológico y Analista Deportivo IA de AKdemypro para la academia "${academy.name}" (entrenador: ${academy.coach_name}).
 Genera el INFORME MENSUAL Y PROYECCIÓN DEPORTIVA de "${player.full_name}" correspondiente a ${formatMonthKeyLabel(monthKey, true)}.
 
-REGLA DE EDAD Y PEDAGOGÍA (CRÍTICA):
+REGLA DE EDAD, OBJETIVO GENERAL Y PEDAGOGÍA (CRÍTICA):
 ${ageStage}
+${
+  player.general_goal
+    ? `- OBJETIVO DECLARADO DEL JUGADOR/FAMILIA: "${player.general_goal}". Alinea SIEMPRE tu evaluación y recomendaciones a este objetivo concreto (por ejemplo, si busca mantenerse en forma/salud enfócate en constancia física y bienestar; si apunta a Copa Perú o fútbol profesional evalúa con estándar competitivo exigente qué le falta para alcanzar ese nivel).`
+    : ''
+}
 
 DATOS REALES DEL JUGADOR (NO INVENTES CIFRAS):
 ${JSON.stringify({
@@ -145,6 +150,7 @@ ${JSON.stringify({
   dominantFoot: formatDominantFootLabel(player.dominant_foot),
   heightCm: player.height_cm ?? null,
   weightKg: player.weight_kg ?? null,
+  generalGoal: player.general_goal ?? null,
   monthSummary,
   historicalStartAvg: analytics.historicalStartAvg,
   historicalCurrentAvg: analytics.historicalCurrentAvg,

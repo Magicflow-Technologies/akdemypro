@@ -79,6 +79,38 @@ export function formatModalityLabel(modality: string | null | undefined): string
   }
 }
 
+export function formatBillingCycleLabel(cycle: string | null | undefined): string {
+  switch ((cycle || '').toLowerCase()) {
+    case 'monthly':
+      return 'Mensual';
+    case 'biweekly':
+      return 'Quincenal';
+    case 'weekly':
+    default:
+      return 'Semanal';
+  }
+}
+
+export function formatBillingCycleShort(cycle: string | null | undefined): string {
+  switch ((cycle || '').toLowerCase()) {
+    case 'monthly':
+      return '/mes';
+    case 'biweekly':
+      return '/quinc';
+    case 'weekly':
+    default:
+      return '/sem';
+  }
+}
+
+export const PLAYER_GOAL_PRESETS = [
+  'Formación base y diversión',
+  'Mantenerme en forma / Salud',
+  'Mejorar técnica y nivel competitivo',
+  'Prepararme para Copa Perú / Ligas',
+  'Pruebas en club / Fútbol profesional',
+] as const;
+
 export function formatPaymentMethodLabel(method: string | null | undefined): string {
   switch ((method || '').toLowerCase()) {
     case 'yape':

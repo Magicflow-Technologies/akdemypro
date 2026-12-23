@@ -19,6 +19,7 @@ export interface Academy {
   plin_number: string | null;
   payment_holder_name: string | null;
   default_weekly_fee: number;
+  default_monthly_fee?: number;
   default_uniform_fee: number;
   auto_monthly_reports?: boolean;
   created_at: string;
@@ -47,6 +48,7 @@ export interface Player {
   dominant_foot: DominantFoot;
   height_cm?: number | null;
   weight_kg?: number | null;
+  general_goal?: string | null;
   uniform_size: string | null;
   uniform_status: UniformStatus;
   active: boolean;
@@ -64,6 +66,7 @@ export interface Enrollment {
   billing_cycle: BillingCycle;
   amount: number;
   payment_day_of_week: number; // 1=Lunes .. 7=Domingo
+  payment_day_of_month?: number; // 1..28 para planes mensuales
   start_date: string;
   status: 'active' | 'paused' | 'ended';
   created_at: string;

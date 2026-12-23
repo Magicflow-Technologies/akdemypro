@@ -257,6 +257,7 @@ export default async function FamilyPortalPage({
       dominant_foot: p.dominant_foot,
       height_cm: p.height_cm ?? null,
       weight_kg: p.weight_kg ?? null,
+      general_goal: p.general_goal ?? null,
       uniform_size: p.uniform_size,
       uniform_status: p.uniform_status as UniformStatus,
       weekly_amount: enr ? Number(enr.amount) : null,

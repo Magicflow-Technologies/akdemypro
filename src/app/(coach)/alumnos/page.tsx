@@ -57,12 +57,15 @@ export default async function AlumnosPage({
       birth_date: p.birth_date,
       category: p.category,
       position: p.position,
+      general_goal: p.general_goal ?? null,
       uniform_status: p.uniform_status,
       modality: enr?.modality || 'group',
+      billing_cycle: enr?.billing_cycle || 'weekly',
       weekly_amount: permissions.view_fees
         ? Number(enr?.amount || academy.default_weekly_fee)
         : 0,
       payment_day_of_week: enr?.payment_day_of_week || 1,
+      payment_day_of_month: enr?.payment_day_of_month || 1,
       overdue_amount: permissions.view_debts ? debtByPlayer.get(p.id) || 0 : 0,
       guardian: g
         ? {

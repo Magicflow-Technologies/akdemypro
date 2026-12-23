@@ -32,11 +32,13 @@ import {
 import { getAppBaseUrl } from '@/lib/supabase/config';
 import { buildPaymentReminderWhatsAppUrl, buildWelcomeWhatsAppUrl } from '@/lib/whatsapp';
 import {
+  formatBillingCycleLabel,
   formatCategoryLabel,
   formatDominantFootLabel,
   formatModalityLabel,
   formatPaymentMethodLabel,
   formatPositionLabel,
+  PLAYER_GOAL_PRESETS,
 } from '@/lib/format';
 import { ProgressRadarChart } from '@/components/coach/ProgressRadarChart';
 import { MonthlyProgressPanel } from '@/components/shared/MonthlyProgressPanel';
@@ -127,12 +129,23 @@ export function PlayerDetailClient({
   const [editWeightKg, setEditWeightKg] = useState(
     player.weight_kg != null ? String(player.weight_kg) : ''
   );
+  const [editGeneralGoal, setEditGeneralGoal] = useState(player.general_goal || '');
   const [editUniformSize, setEditUniformSize] = useState(player.uniform_size || '');
   const [editModality, setEditModality] = useState<Modality>(enrollment?.modality || 'group');
+  const [editBillingCycle, setEditBillingCycle] = useState<'weekly' | 'biweekly' | 'monthly'>(
+    enrollment?.billing_cycle === 'monthly'
+      ? 'monthly'
+      : enrollment?.billing_cycle === 'biweekly'
+        ? 'biweekly'
+        : 'weekly'
+  );
   const [editAmount, setEditAmount] = useState(
     String(enrollment?.amount ?? academy.default_weekly_fee ?? 50)
   );
   const [editPayDay, setEditPayDay] = useState<number>(enrollment?.payment_day_of_week || 1);
+  const [editPayDayOfMonth, setEditPayDayOfMonth] = useState<number>(
+    enrollment?.payment_day_of_month || 1
+  );
   const [savingEdit, setSavingEdit] = useState(false);
 
   async function handleSaveEdit(e: React.FormEvent) {
@@ -148,11 +161,14 @@ export function PlayerDetailClient({
         dominant_foot: editFoot,
         height_cm: editHeightCm,
         weight_kg: editWeightKg,
+        general_goal: editGeneralGoal,
         uniform_size: editUniformSize,
         enrollment_id: enrollment?.id || null,
         modality: editModality,
+        billing_cycle: editBillingCycle,
         amount: Number(editAmount),
         payment_day_of_week: editPayDay,
+        payment_day_of_month: editPayDayOfMonth,
       }),
     });
     setSavingEdit(false);
@@ -211,6 +227,11 @@ export function PlayerDetailClient({
               {player.height_cm ? ` · ${player.height_cm} cm` : ''}
               {player.weight_kg ? ` · ${player.weight_kg} kg` : ''}
             </p>
+            {player.general_goal && (
+              <p className="text-xs font-bold text-emerald-700 mt-0.5">
+                🎯 Objetivo: {player.general_goal}
+              </p>
+            )}
           </div>
         </div>
         <div className="flex items-center gap-2 shrink-0">
@@ -340,13 +361,21 @@ export function PlayerDetailClient({
           {/* Plan + Uniforme + Horario */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="bg-white rounded-3xl border border-slate-200 p-5 space-y-2">
-              <p className="text-xs font-bold uppercase text-slate-400">Plan Semanal</p>
+              <p className="text-xs font-bold uppercase text-slate-400">
+                Plan {formatBillingCycleLabel(enrollment?.billing_cycle)}
+              </p>
               {enrollment ? (
                 <>
                   {permissions.view_fees && (
                     <p className="text-2xl font-extrabold text-slate-900">
                       {formatCurrencyPEN(enrollment.amount)}
-                      <span className="text-xs font-medium text-slate-400"> / semana</span>
+                      <span className="text-xs font-medium text-slate-400">
+                        {enrollment.billing_cycle === 'monthly'
+                          ? ' / mes'
+                          : enrollment.billing_cycle === 'biweekly'
+                            ? ' / quincena'
+                            : ' / semana'}
+                      </span>
                     </p>
                   )}
                   <p className="text-xs text-slate-600">
@@ -354,8 +383,14 @@ export function PlayerDetailClient({
                   </p>
                   {(permissions.view_fees || permissions.view_debts) && (
                     <p className="text-xs text-slate-600">
-                      Día de pago acordado:{' '}
-                      <strong>{getDayLabel(enrollment.payment_day_of_week)}</strong>
+                      Pago acordado:{' '}
+                      <strong>
+                        {enrollment.billing_cycle === 'monthly'
+                          ? `Día ${enrollment.payment_day_of_month || 1} de cada mes`
+                          : enrollment.billing_cycle === 'biweekly'
+                            ? 'Día 1 y 16 de cada mes'
+                            : getDayLabel(enrollment.payment_day_of_week)}
+                      </strong>
                     </p>
                   )}
                 </>
@@ -862,8 +897,34 @@ export function PlayerDetailClient({
                 </div>
               </div>
 
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-slate-700">Objetivo general</label>
+                <input
+                  value={editGeneralGoal}
+                  onChange={(e) => setEditGeneralGoal(e.target.value)}
+                  placeholder="Ej. Mantenerme en forma, Copa Perú, fútbol profesional..."
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"
+                />
+                <div className="flex flex-wrap gap-1">
+                  {PLAYER_GOAL_PRESETS.map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setEditGeneralGoal(preset)}
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded-lg border ${
+                        editGeneralGoal === preset
+                          ? 'bg-emerald-600 text-white border-emerald-600'
+                          : 'bg-slate-50 text-slate-600 border-slate-200'
+                      }`}
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               {enrollment && (
-                <div className="grid grid-cols-3 gap-2.5 pt-2 border-t border-slate-100">
+                <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-slate-100">
                   <div className="space-y-1">
                     <label className="text-xs font-semibold text-slate-700">Modalidad</label>
                     <select
@@ -872,13 +933,37 @@ export function PlayerDetailClient({
                       className="w-full px-2.5 py-2 rounded-xl border border-slate-200 text-xs bg-white"
                     >
                       <option value="group">Grupal</option>
-                      <option value="private">1 a 1</option>
-                      <option value="both">Ambos</option>
+                      <option value="private">Personalizado (1 a 1)</option>
+                      <option value="both">Grupal + 1 a 1</option>
                     </select>
                   </div>
+                  {(permissions.view_fees || permissions.view_debts) && (
+                    <div className="space-y-1">
+                      <label className="text-xs font-semibold text-slate-700">Frecuencia</label>
+                      <select
+                        value={editBillingCycle}
+                        onChange={(e) =>
+                          setEditBillingCycle(
+                            e.target.value as 'weekly' | 'biweekly' | 'monthly'
+                          )
+                        }
+                        className="w-full px-2.5 py-2 rounded-xl border border-slate-200 text-xs bg-white font-semibold"
+                      >
+                        <option value="weekly">Semanal</option>
+                        <option value="biweekly">Quincenal</option>
+                        <option value="monthly">Mensual</option>
+                      </select>
+                    </div>
+                  )}
                   {permissions.view_fees && (
                     <div className="space-y-1">
-                      <label className="text-xs font-semibold text-slate-700">Pack (S/)</label>
+                      <label className="text-xs font-semibold text-slate-700">
+                        {editBillingCycle === 'monthly'
+                          ? 'Mensualidad (S/)'
+                          : editBillingCycle === 'biweekly'
+                            ? 'Quincena (S/)'
+                            : 'Semanal (S/)'}
+                      </label>
                       <input
                         type="number"
                         min="0"
@@ -888,20 +973,46 @@ export function PlayerDetailClient({
                       />
                     </div>
                   )}
-                  <div className="space-y-1">
-                    <label className="text-xs font-semibold text-slate-700">Día pago</label>
-                    <select
-                      value={editPayDay}
-                      onChange={(e) => setEditPayDay(Number(e.target.value))}
-                      className="w-full px-2.5 py-2 rounded-xl border border-slate-200 text-xs bg-white"
-                    >
-                      {DAYS_OF_WEEK.map((d) => (
-                        <option key={d.value} value={d.value}>
-                          {d.short}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                  {(permissions.view_fees || permissions.view_debts) && (
+                    <div className="space-y-1">
+                      <label className="text-xs font-semibold text-slate-700">
+                        {editBillingCycle === 'monthly'
+                          ? 'Día del mes'
+                          : editBillingCycle === 'biweekly'
+                            ? 'Corte'
+                            : 'Día pago'}
+                      </label>
+                      {editBillingCycle === 'monthly' ? (
+                        <select
+                          value={editPayDayOfMonth}
+                          onChange={(e) => setEditPayDayOfMonth(Number(e.target.value))}
+                          className="w-full px-2.5 py-2 rounded-xl border border-slate-200 text-xs bg-white"
+                        >
+                          {Array.from({ length: 28 }, (_, i) => i + 1).map((d) => (
+                            <option key={d} value={d}>
+                              Día {d}
+                            </option>
+                          ))}
+                        </select>
+                      ) : editBillingCycle === 'biweekly' ? (
+                        <div className="px-2.5 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-600">
+                          1 y 16
+                        </div>
+                      ) : (
+                        <select
+                          value={editPayDay}
+                          onChange={(e) => setEditPayDay(Number(e.target.value))}
+                          className="w-full px-2.5 py-2 rounded-xl border border-slate-200 text-xs bg-white"
+                        >
+                          {DAYS_OF_WEEK.map((d) => (
+                            <option key={d.value} value={d.value}>
+                              {d.short}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
 

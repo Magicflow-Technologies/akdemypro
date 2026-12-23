@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getCoachContextForApi, invalidateWeeklyChargesCache } from '@/lib/academy-server';
 import { invalidateAcademySnapshot } from '@/lib/academy-snapshot';
-import { getCurrentWeekWindow, getIsoDayOfWeek, getTodayLimaISO } from '@/lib/dates';
+import { getCurrentBillingWindow, getIsoDayOfWeek, getTodayLimaISO } from '@/lib/dates';
 import {
   capitalizeFirst,
   formatPersonName,
@@ -245,11 +245,27 @@ export async function POST(request: Request) {
       const position = formatPositionLabel(p.position);
       const dominantFoot = p.dominantFoot || 'por_definir';
       const modality = p.modality || 'group';
-      const weeklyAmount = Number(p.weeklyAmount) || Number(academy.default_weekly_fee) || 50;
+      const billingCycle: 'weekly' | 'biweekly' | 'monthly' = ['weekly', 'biweekly', 'monthly'].includes(
+        p.billingCycle || ''
+      )
+        ? (p.billingCycle as 'weekly' | 'biweekly' | 'monthly')
+        : 'weekly';
+      const defaultAmt =
+        billingCycle === 'monthly'
+          ? Number(academy.default_monthly_fee || 180)
+          : billingCycle === 'biweekly'
+            ? Number(academy.default_weekly_fee || 50) * 2
+            : Number(academy.default_weekly_fee || 50);
+      const weeklyAmount = Number(p.weeklyAmount) || defaultAmt;
       const paymentDay =
         p.paymentDayOfWeek && p.paymentDayOfWeek >= 1 && p.paymentDayOfWeek <= 7
           ? p.paymentDayOfWeek
           : getIsoDayOfWeek(todayISO);
+      const paymentDayOfMonth =
+        p.paymentDayOfMonth && p.paymentDayOfMonth >= 1 && p.paymentDayOfMonth <= 28
+          ? p.paymentDayOfMonth
+          : 1;
+      const generalGoal = capitalizeFirst(p.generalGoal) || null;
 
       // Tutor / Familia
       const phone = String(p.guardianPhone || '').trim();
@@ -290,22 +306,34 @@ export async function POST(request: Request) {
         guardianId = newG.id;
       }
 
+      const baseNewPlayer = {
+        academy_id: academy.id,
+        full_name: fullName,
+        birth_date: birthDate,
+        category,
+        position,
+        dominant_foot: dominantFoot,
+        height_cm: p.heightCm ? Number(p.heightCm) : null,
+        weight_kg: p.weightKg ? Number(p.weightKg) : null,
+        uniform_size: p.uniformSize?.trim() || null,
+        uniform_status: p.requestUniform ? 'pending' : 'none',
+      };
+
       let { data: newPlayer, error: pErr } = await supabase
         .from('players')
-        .insert({
-          academy_id: academy.id,
-          full_name: fullName,
-          birth_date: birthDate,
-          category,
-          position,
-          dominant_foot: dominantFoot,
-          height_cm: p.heightCm ? Number(p.heightCm) : null,
-          weight_kg: p.weightKg ? Number(p.weightKg) : null,
-          uniform_size: p.uniformSize?.trim() || null,
-          uniform_status: p.requestUniform ? 'pending' : 'none',
-        })
+        .insert({ ...baseNewPlayer, general_goal: generalGoal })
         .select('id, full_name')
         .single();
+
+      if (pErr && (pErr.code === '42703' || pErr.message?.includes('general_goal'))) {
+        const retry = await supabase
+          .from('players')
+          .insert(baseNewPlayer)
+          .select('id, full_name')
+          .single();
+        newPlayer = retry.data;
+        pErr = retry.error;
+      }
 
       if (pErr && dominantFoot === 'por_definir' && pErr.code === '23514') {
         const retry = await supabase
@@ -336,23 +364,35 @@ export async function POST(request: Request) {
         relationship: 'Padre/Madre',
       });
 
-      const { data: newEnr } = await supabase
+      const baseAiEnr = {
+        academy_id: academy.id,
+        player_id: newPlayer.id,
+        modality,
+        billing_cycle: billingCycle,
+        amount: weeklyAmount,
+        payment_day_of_week: paymentDay,
+        start_date: todayISO,
+        status: 'active',
+      };
+
+      let { data: newEnr, error: enrErr } = await supabase
         .from('enrollments')
-        .insert({
-          academy_id: academy.id,
-          player_id: newPlayer.id,
-          modality,
-          billing_cycle: 'weekly',
-          amount: weeklyAmount,
-          payment_day_of_week: paymentDay,
-          start_date: todayISO,
-          status: 'active',
-        })
+        .insert({ ...baseAiEnr, payment_day_of_month: paymentDayOfMonth })
         .select('id')
         .single();
 
+      if (enrErr && (enrErr.code === '42703' || enrErr.message?.includes('payment_day_of_month'))) {
+        const retry = await supabase.from('enrollments').insert(baseAiEnr).select('id').single();
+        newEnr = retry.data;
+      }
+
       if (newEnr) {
-        const win = getCurrentWeekWindow(paymentDay, todayISO);
+        const win = getCurrentBillingWindow({
+          billingCycle,
+          paymentDayOfWeek: paymentDay,
+          paymentDayOfMonth,
+          referenceISO: todayISO,
+        });
         await supabase.from('payment_charges').upsert(
           {
             academy_id: academy.id,
@@ -372,9 +412,15 @@ export async function POST(request: Request) {
 
       invalidateWeeklyChargesCache(academy.id);
       invalidateAcademySnapshot(academy.id);
+      const cycleLabel =
+        billingCycle === 'monthly'
+          ? 'mensual'
+          : billingCycle === 'biweekly'
+            ? 'quincenal'
+            : 'semanal';
       return NextResponse.json({
         ok: true,
-        message: `Alumno ${newPlayer.full_name} registrado con pack semanal de S/ ${weeklyAmount}.`,
+        message: `Alumno ${newPlayer.full_name} registrado con plan ${cycleLabel} de S/ ${weeklyAmount}.`,
       });
     }
 
@@ -413,6 +459,9 @@ export async function POST(request: Request) {
       if (p.weightKg !== undefined && p.weightKg !== null && Number(p.weightKg) > 0) {
         playerUpdates.weight_kg = Number(p.weightKg);
       }
+      if (p.generalGoal !== undefined) {
+        playerUpdates.general_goal = capitalizeFirst(p.generalGoal) || null;
+      }
       if (p.uniformSize !== undefined) {
         playerUpdates.uniform_size = formatUniformSize(p.uniformSize);
       }
@@ -446,6 +495,9 @@ export async function POST(request: Request) {
       if (p.modality && ['group', 'private', 'both'].includes(p.modality)) {
         enrUpdates.modality = p.modality;
       }
+      if (p.billingCycle && ['weekly', 'biweekly', 'monthly'].includes(p.billingCycle) && perms.view_fees) {
+        enrUpdates.billing_cycle = p.billingCycle;
+      }
       if (p.weeklyAmount !== undefined && Number(p.weeklyAmount) >= 0 && perms.view_fees) {
         enrUpdates.amount = Number(p.weeklyAmount);
       }
@@ -455,6 +507,13 @@ export async function POST(request: Request) {
         Number(p.paymentDayOfWeek) <= 7
       ) {
         enrUpdates.payment_day_of_week = Number(p.paymentDayOfWeek);
+      }
+      if (
+        p.paymentDayOfMonth !== undefined &&
+        Number(p.paymentDayOfMonth) >= 1 &&
+        Number(p.paymentDayOfMonth) <= 28
+      ) {
+        enrUpdates.payment_day_of_month = Number(p.paymentDayOfMonth);
       }
 
       if (Object.keys(enrUpdates).length > 0) {

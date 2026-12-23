@@ -8,7 +8,7 @@ import {
   getIsoDayOfWeek,
   getTodayLimaISO,
 } from '@/lib/dates';
-import { formatPersonName, formatPositionLabel, formatUniformSize } from '@/lib/format';
+import { capitalizeFirst, formatPersonName, formatPositionLabel, formatUniformSize } from '@/lib/format';
 
 interface IncomingPlayerItem {
   fullName: string;
@@ -18,6 +18,7 @@ interface IncomingPlayerItem {
   dominantFoot?: 'derecho' | 'izquierdo' | 'ambidiestro' | 'por_definir' | '';
   heightCm?: number | string | null;
   weightKg?: number | string | null;
+  generalGoal?: string | null;
   modality?: 'group' | 'private' | 'both';
   uniformSize?: string;
   requestUniform?: boolean;
@@ -142,26 +143,39 @@ export async function POST(
         item.weightKg !== undefined && item.weightKg !== null && String(item.weightKg).trim() !== ''
           ? Number(item.weightKg)
           : null;
+      const generalGoal = capitalizeFirst(item.generalGoal) || null;
       const uniformSize = formatUniformSize(item.uniformSize);
       const requestUniform = Boolean(item.requestUniform);
       const modality = item.modality || 'group';
 
+      const basePlayerRow = {
+        academy_id: academy.id,
+        full_name: fullName,
+        birth_date: birthDate,
+        category,
+        position,
+        dominant_foot: requestedFoot,
+        height_cm: heightCm && !Number.isNaN(heightCm) ? heightCm : null,
+        weight_kg: weightKg && !Number.isNaN(weightKg) ? weightKg : null,
+        uniform_size: uniformSize,
+        uniform_status: requestUniform ? 'pending' : 'none',
+      };
+
       let { data: newPlayer, error: pErr } = await admin
         .from('players')
-        .insert({
-          academy_id: academy.id,
-          full_name: fullName,
-          birth_date: birthDate,
-          category,
-          position,
-          dominant_foot: requestedFoot,
-          height_cm: heightCm && !Number.isNaN(heightCm) ? heightCm : null,
-          weight_kg: weightKg && !Number.isNaN(weightKg) ? weightKg : null,
-          uniform_size: uniformSize,
-          uniform_status: requestUniform ? 'pending' : 'none',
-        })
+        .insert({ ...basePlayerRow, general_goal: generalGoal })
         .select('id, full_name')
         .single();
+
+      if (pErr && (pErr.code === '42703' || pErr.message?.includes('general_goal'))) {
+        const retry = await admin
+          .from('players')
+          .insert(basePlayerRow)
+          .select('id, full_name')
+          .single();
+        newPlayer = retry.data;
+        pErr = retry.error;
+      }
 
       // Fallback amable si todavía no se ejecutó 003_optional_player_fields.sql en BD
       if (pErr && requestedFoot === 'por_definir' && pErr.code === '23514') {

@@ -26,8 +26,20 @@ import {
 } from '@/lib/dates';
 import { getAppBaseUrl } from '@/lib/supabase/config';
 import { buildWelcomeWhatsAppUrl } from '@/lib/whatsapp';
-import { formatCategoryLabel, formatPositionLabel } from '@/lib/format';
-import type { Academy, Modality, PlayerCategory, UniformStatus, DominantFoot } from '@/types/database';
+import {
+  formatBillingCycleShort,
+  formatCategoryLabel,
+  formatPositionLabel,
+  PLAYER_GOAL_PRESETS,
+} from '@/lib/format';
+import type {
+  Academy,
+  BillingCycle,
+  Modality,
+  PlayerCategory,
+  UniformStatus,
+  DominantFoot,
+} from '@/types/database';
 import type { MemberPermissions } from '@/lib/permissions';
 
 export interface EnrichedPlayer {
@@ -36,10 +48,13 @@ export interface EnrichedPlayer {
   birth_date: string | null;
   category: PlayerCategory;
   position: string;
+  general_goal?: string | null;
   uniform_status: UniformStatus;
   modality: Modality;
+  billing_cycle?: BillingCycle;
   weekly_amount: number;
   payment_day_of_week: number;
+  payment_day_of_month?: number;
   overdue_amount: number;
   guardian: {
     id: string;
@@ -138,6 +153,7 @@ export function AlumnosClient({
   const [dominantFoot, setDominantFoot] = useState<DominantFoot>('por_definir');
   const [heightCm, setHeightCm] = useState('');
   const [weightKg, setWeightKg] = useState('');
+  const [generalGoal, setGeneralGoal] = useState('');
   const [uniformSize, setUniformSize] = useState('');
   const [requestUniform, setRequestUniform] = useState(false);
 
@@ -150,9 +166,22 @@ export function AlumnosClient({
   const [guardianPin, setGuardianPin] = useState('');
 
   const [modality, setModality] = useState<Modality>('group');
+  const [billingCycle, setBillingCycle] = useState<'weekly' | 'biweekly' | 'monthly'>('weekly');
   const [weeklyAmount, setWeeklyAmount] = useState(String(academy.default_weekly_fee || 50));
   const [paymentDay, setPaymentDay] = useState<number>(1);
+  const [paymentDayOfMonth, setPaymentDayOfMonth] = useState<number>(1);
   const [selectedScheduleIds, setSelectedScheduleIds] = useState<string[]>([]);
+
+  function handleCycleChange(next: 'weekly' | 'biweekly' | 'monthly') {
+    setBillingCycle(next);
+    if (next === 'monthly') {
+      setWeeklyAmount(String(academy.default_monthly_fee || 180));
+    } else if (next === 'biweekly') {
+      setWeeklyAmount(String((academy.default_weekly_fee || 50) * 2));
+    } else {
+      setWeeklyAmount(String(academy.default_weekly_fee || 50));
+    }
+  }
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -186,6 +215,7 @@ export function AlumnosClient({
     setDominantFoot('por_definir');
     setHeightCm('');
     setWeightKg('');
+    setGeneralGoal('');
     setUniformSize('');
     setRequestUniform(false);
     setGuardianMode('new');
@@ -193,8 +223,10 @@ export function AlumnosClient({
     setGuardianPhone('');
     setGuardianPin('');
     setModality('group');
+    setBillingCycle('weekly');
     setWeeklyAmount(String(academy.default_weekly_fee || 50));
     setPaymentDay(1);
+    setPaymentDayOfMonth(1);
     setSelectedScheduleIds([]);
     setError(null);
     setCreatedWelcome(null);
@@ -223,6 +255,7 @@ export function AlumnosClient({
           dominantFoot,
           heightCm,
           weightKg,
+          generalGoal,
           uniformSize,
           requestUniform,
           guardianMode,
@@ -231,8 +264,10 @@ export function AlumnosClient({
           guardianPhone,
           guardianPin,
           modality,
+          billingCycle,
           weeklyAmount,
           paymentDay,
+          paymentDayOfMonth,
           selectedScheduleIds,
         }),
       });
@@ -408,10 +443,21 @@ export function AlumnosClient({
                         ? 'Grupal + 1 a 1'
                         : 'Grupal'}
                       {permissions.view_fees
-                        ? ` · ${formatCurrencyPEN(p.weekly_amount)}/sem (${getDayLabel(p.payment_day_of_week, true)})`
+                        ? ` · ${formatCurrencyPEN(p.weekly_amount)}${formatBillingCycleShort(p.billing_cycle)} (${
+                            p.billing_cycle === 'monthly'
+                              ? `Día ${p.payment_day_of_month || 1}`
+                              : p.billing_cycle === 'biweekly'
+                                ? '1 y 16'
+                                : getDayLabel(p.payment_day_of_week, true)
+                          })`
                         : ''}
                       {p.guardian ? ` · Fam. ${p.guardian.full_name}` : ''}
                     </p>
+                    {p.general_goal && (
+                      <p className="text-[11px] font-semibold text-emerald-700 truncate mt-0.5">
+                        🎯 {p.general_goal}
+                      </p>
+                    )}
                   </div>
                 </div>
                 <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
@@ -576,6 +622,33 @@ export function AlumnosClient({
                         className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"
                       />
                     </div>
+                    <div className="space-y-1.5 sm:col-span-2">
+                      <label className="text-xs font-semibold text-slate-700">
+                        Objetivo general <span className="text-emerald-600 font-normal">(ayuda a personalizar el análisis IA)</span>
+                      </label>
+                      <input
+                        value={generalGoal}
+                        onChange={(e) => setGeneralGoal(e.target.value)}
+                        placeholder="Ej. Mantenerme en forma, Copa Perú, pruebas en club..."
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"
+                      />
+                      <div className="flex flex-wrap gap-1">
+                        {PLAYER_GOAL_PRESETS.map((preset) => (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => setGeneralGoal(preset)}
+                            className={`text-[10px] font-bold px-2.5 py-1 rounded-lg border transition ${
+                              generalGoal === preset
+                                ? 'bg-emerald-600 text-white border-emerald-600'
+                                : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-emerald-300'
+                            }`}
+                          >
+                            {preset}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                   </div>
                 </div>
 
@@ -665,12 +738,12 @@ export function AlumnosClient({
                   )}
                 </div>
 
-                {/* 3. Pack Semanal y Uniforme */}
+                {/* 3. Plan de Pago y Uniforme */}
                 <div className="space-y-3 pt-2 border-t border-slate-100">
                   <p className="text-xs font-bold uppercase tracking-wider text-emerald-700">
-                    3. Plan Semanal y Uniforme
+                    3. Plan de Pago y Uniforme
                   </p>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="space-y-1">
                       <label className="text-xs font-semibold text-slate-700">Modalidad</label>
                       <select
@@ -683,9 +756,29 @@ export function AlumnosClient({
                         <option value="both">Grupal + 1 a 1</option>
                       </select>
                     </div>
+                    <div className="space-y-1">
+                      <label className="text-xs font-semibold text-slate-700">Frecuencia de pago</label>
+                      <select
+                        value={billingCycle}
+                        onChange={(e) =>
+                          handleCycleChange(e.target.value as 'weekly' | 'biweekly' | 'monthly')
+                        }
+                        className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white font-semibold"
+                      >
+                        <option value="weekly">Semanal</option>
+                        <option value="biweekly">Quincenal (1 y 16)</option>
+                        <option value="monthly">Mensual</option>
+                      </select>
+                    </div>
                     {permissions.view_fees && (
                       <div className="space-y-1">
-                        <label className="text-xs font-semibold text-slate-700">Pack semanal (S/)</label>
+                        <label className="text-xs font-semibold text-slate-700">
+                          {billingCycle === 'monthly'
+                            ? 'Mensualidad (S/)'
+                            : billingCycle === 'biweekly'
+                              ? 'Tarifa quincenal (S/)'
+                              : 'Tarifa semanal (S/)'}
+                        </label>
                         <input
                           type="number"
                           min="0"
@@ -693,23 +786,47 @@ export function AlumnosClient({
                           required
                           value={weeklyAmount}
                           onChange={(e) => setWeeklyAmount(e.target.value)}
-                          className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-bold"
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-bold"
                         />
                       </div>
                     )}
                     <div className="space-y-1">
-                      <label className="text-xs font-semibold text-slate-700">Día de pago</label>
-                      <select
-                        value={paymentDay}
-                        onChange={(e) => setPaymentDay(Number(e.target.value))}
-                        className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white"
-                      >
-                        {DAYS_OF_WEEK.map((d) => (
-                          <option key={d.value} value={d.value}>
-                            {d.label}
-                          </option>
-                        ))}
-                      </select>
+                      <label className="text-xs font-semibold text-slate-700">
+                        {billingCycle === 'monthly'
+                          ? 'Día de pago (del mes)'
+                          : billingCycle === 'biweekly'
+                            ? 'Fechas de corte'
+                            : 'Día de pago (semana)'}
+                      </label>
+                      {billingCycle === 'monthly' ? (
+                        <select
+                          value={paymentDayOfMonth}
+                          onChange={(e) => setPaymentDayOfMonth(Number(e.target.value))}
+                          className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white"
+                        >
+                          {Array.from({ length: 28 }, (_, i) => i + 1).map((dayNum) => (
+                            <option key={dayNum} value={dayNum}>
+                              Día {dayNum} de cada mes
+                            </option>
+                          ))}
+                        </select>
+                      ) : billingCycle === 'biweekly' ? (
+                        <div className="px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
+                          Día 1 y Día 16 de cada mes
+                        </div>
+                      ) : (
+                        <select
+                          value={paymentDay}
+                          onChange={(e) => setPaymentDay(Number(e.target.value))}
+                          className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white"
+                        >
+                          {DAYS_OF_WEEK.map((d) => (
+                            <option key={d.value} value={d.value}>
+                              {d.label}
+                            </option>
+                          ))}
+                        </select>
+                      )}
                     </div>
                   </div>
 

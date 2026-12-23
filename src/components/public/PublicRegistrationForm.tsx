@@ -14,6 +14,7 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { formatCurrencyPEN } from '@/lib/dates';
+import { PLAYER_GOAL_PRESETS } from '@/lib/format';
 import { buildRegistrationDoneWhatsAppUrl } from '@/lib/whatsapp';
 
 interface PlayerDraft {
@@ -23,6 +24,7 @@ interface PlayerDraft {
   dominantFoot: '' | 'derecho' | 'izquierdo' | 'ambidiestro';
   heightCm: string;
   weightKg: string;
+  generalGoal: string;
   modality: 'group' | 'private' | 'both';
   uniformSize: string;
   requestUniform: boolean;
@@ -47,6 +49,7 @@ function createEmptyPlayer(): PlayerDraft {
     dominantFoot: '',
     heightCm: '',
     weightKg: '',
+    generalGoal: '',
     modality: 'group',
     uniformSize: '',
     requestUniform: false,
@@ -100,6 +103,7 @@ export function PublicRegistrationForm({ academy }: PublicRegistrationFormProps)
             dominantFoot: p.dominantFoot || 'por_definir',
             heightCm: p.heightCm.trim() || undefined,
             weightKg: p.weightKg.trim() || undefined,
+            generalGoal: p.generalGoal.trim() || undefined,
             modality: p.modality,
             uniformSize: p.uniformSize.trim() || undefined,
             requestUniform: p.requestUniform,
@@ -427,6 +431,34 @@ export function PublicRegistrationForm({ academy }: PublicRegistrationFormProps)
                       placeholder="Ej. 48"
                       className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm"
                     />
+                  </div>
+
+                  <div className="space-y-1.5 sm:col-span-2">
+                    <label className="text-xs font-semibold text-slate-700">
+                      Objetivo general <span className="text-emerald-600 font-normal">(opcional)</span>
+                    </label>
+                    <input
+                      value={pl.generalGoal}
+                      onChange={(e) => updatePlayer(idx, { generalGoal: e.target.value })}
+                      placeholder="Ej. Mantenerme en forma, Copa Perú, aprender fundamentos..."
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm"
+                    />
+                    <div className="flex flex-wrap gap-1">
+                      {PLAYER_GOAL_PRESETS.map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => updatePlayer(idx, { generalGoal: preset })}
+                          className={`text-[10px] font-bold px-2.5 py-1 rounded-lg border transition ${
+                            pl.generalGoal === preset
+                              ? 'bg-emerald-600 text-white border-emerald-600'
+                              : 'bg-white text-slate-600 border-slate-200 hover:border-emerald-300'
+                          }`}
+                        >
+                          {preset}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
 
