@@ -261,41 +261,71 @@ G) "create_routine":
     const baseUrl = (process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com').replace(/\/$/, '');
     const model = process.env.DEEPSEEK_MODEL || 'deepseek-chat';
 
-    const dsRes = await fetch(`${baseUrl}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model,
-        temperature: 0.2,
-        response_format: { type: 'json_object' },
-        messages: [
-          { role: 'system', content: systemPrompt },
-          ...messages.map((m) => ({ role: m.role, content: m.content })),
-        ],
-      }),
-    });
+    // En modo json_object de DeepSeek, si el historial contiene mensajes previos del asistente
+    // en texto plano (no JSON), el muestreador JSON puede degenerar y devolver solo espacios.
+    // Por eso envolvemos los turnos previos del asistente en el mismo formato JSON esperado.
+    const formattedHistory = messages
+      .filter((m) => typeof m.content === 'string' && m.content.trim().length > 0)
+      .map((m) =>
+        m.role === 'assistant'
+          ? {
+              role: 'assistant' as const,
+              content: JSON.stringify({ reply: m.content.trim(), action: null }),
+            }
+          : { role: 'user' as const, content: m.content.trim() }
+      );
 
-    if (!dsRes.ok) {
-      const errText = await dsRes.text();
+    async function callDeepSeek(useJsonFormat: boolean) {
+      const dsRes = await fetch(`${baseUrl}/chat/completions`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          model,
+          temperature: 0.2,
+          max_tokens: 1200,
+          ...(useJsonFormat ? { response_format: { type: 'json_object' } } : {}),
+          messages: [{ role: 'system', content: systemPrompt }, ...formattedHistory],
+        }),
+      });
+
+      if (!dsRes.ok) {
+        const errText = await dsRes.text();
+        throw new Error(`Error de DeepSeek (${dsRes.status}): ${errText.slice(0, 200)}`);
+      }
+
+      const dsData = (await dsRes.json()) as {
+        choices?: { message?: { content?: string } }[];
+      };
+      return (dsData.choices?.[0]?.message?.content || '').trim();
+    }
+
+    let rawContent = '';
+    try {
+      rawContent = await callDeepSeek(true);
+      if (!rawContent) {
+        // Reintento automático sin restricción json_object si DeepSeek devolvió espacios/vacío
+        rawContent = await callDeepSeek(false);
+      }
+    } catch (dsErr) {
       return NextResponse.json(
-        { error: `Error de DeepSeek (${dsRes.status}): ${errText.slice(0, 200)}` },
+        { error: dsErr instanceof Error ? dsErr.message : 'Error consultando DeepSeek' },
         { status: 502 }
       );
     }
 
-    const dsData = (await dsRes.json()) as {
-      choices?: { message?: { content?: string } }[];
-    };
-    const rawContent = dsData.choices?.[0]?.message?.content || '{}';
+    const cleanedRaw = rawContent
+      .replace(/^```(?:json)?\s*/i, '')
+      .replace(/\s*```$/i, '')
+      .trim();
 
-    let parsed: { reply?: string; action?: AiProposedAction | null };
+    let parsed: { reply?: unknown; action?: AiProposedAction | null };
     try {
-      parsed = JSON.parse(rawContent);
+      parsed = JSON.parse(cleanedRaw);
     } catch {
-      parsed = { reply: rawContent, action: null };
+      parsed = { reply: cleanedRaw, action: null };
     }
 
     const normalizedAction = parsed.action
@@ -308,8 +338,14 @@ G) "create_routine":
         }
       : null;
 
+    const cleanReply = typeof parsed.reply === 'string' ? parsed.reply.trim() : '';
+
     return NextResponse.json({
-      reply: parsed.reply || 'Listo, revisa la acción propuesta.',
+      reply:
+        cleanReply ||
+        (normalizedAction
+          ? 'Listo, revisa la acción propuesta y toca Confirmar y guardar.'
+          : 'Dime los datos que necesitas registrar y lo preparo enseguida.'),
       action: normalizedAction,
     });
   } catch (err) {

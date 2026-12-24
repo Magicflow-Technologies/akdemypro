@@ -209,9 +209,9 @@ export function AiAssistantWidget({
 
     try {
       const payloadMessages = nextHistory
-        .filter((m) => m.id !== 'welcome')
+        .filter((m) => m.id !== 'welcome' && m.content.trim().length > 0)
         .slice(-10)
-        .map((m) => ({ role: m.role, content: m.content }));
+        .map((m) => ({ role: m.role, content: m.content.trim() }));
 
       const res = await fetch('/api/coach/ai/chat', {
         method: 'POST',
@@ -224,10 +224,11 @@ export function AiAssistantWidget({
         throw new Error(data.error || 'No se pudo conectar con DeepSeek');
       }
 
+      const cleanReply = typeof data.reply === 'string' ? data.reply.trim() : '';
       const assistantMsg: AiChatMessage = {
         id: `a-${Date.now()}`,
         role: 'assistant',
-        content: data.reply || 'Listo.',
+        content: cleanReply || 'Listo, revisa la acción propuesta.',
         action: data.action || null,
         actionStatus: data.action ? 'pending' : undefined,
       };

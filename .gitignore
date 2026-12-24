@@ -19,3 +19,4 @@ dist/
 *.log
 npm-debug.log*
 tsconfig.tsbuildinfo
+videos/
